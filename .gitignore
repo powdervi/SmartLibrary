@@ -1,0 +1,17 @@
+# Gradle / build
+.gradle/
+build/
+/captures
+.externalNativeBuild
+.cxx
+
+# Máy cục bộ
+local.properties
+*.iml
+.idea/
+.DS_Store
+Thumbs.db
+
+# Khóa ký ứng dụng
+*.keystore
+*.jks

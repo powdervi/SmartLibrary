@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<EditText xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="46dp"
+    android:autofillHints=""
+    android:background="@drawable/bg_select"
+    android:drawableStart="@drawable/ic_qr_code"
+    android:drawablePadding="10dp"
+    android:drawableTint="@color/sl_text_muted"
+    android:inputType="text"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp"
+    android:textColor="@color/sl_text_strong"
+    android:textColorHint="@color/sl_text_hint"
+    android:textSize="14sp" />

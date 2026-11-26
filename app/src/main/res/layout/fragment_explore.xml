@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/sl_white"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/sl_green"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="16dp">
+
+        <TextView
+            style="@style/SL.Logo"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/bar_height"
+            android:fontFamily="sans-serif"
+            android:gravity="center"
+            android:text="@string/nav_explore"
+            android:textColor="@color/sl_white"
+            android:textSize="20sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:background="@drawable/bg_search"
+            android:elevation="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingEnd="8dp">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@string/cd_icon"
+                android:src="@drawable/ic_search"
+                app:tint="@color/sl_text_muted" />
+
+            <EditText
+                android:id="@+id/ex_search"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:autofillHints=""
+                android:background="@null"
+                android:hint="@string/search_books"
+                android:imeOptions="actionSearch"
+                android:inputType="text"
+                android:textColor="@color/sl_text_strong"
+                android:textSize="15sp" />
+
+            <ImageButton
+                android:id="@+id/ex_clear"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cancel"
+                android:src="@drawable/ic_close"
+                android:visibility="gone"
+                app:tint="@color/sl_text_muted" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:scrollbars="none">
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/ex_chips"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingStart="16dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="16dp"
+            app:selectionRequired="true"
+            app:singleLine="true"
+            app:singleSelection="true" />
+    </HorizontalScrollView>
+
+    <TextView
+        android:id="@+id/ex_count"
+        style="@style/SL.SectionStudent"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingStart="20dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="8dp" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/ex_list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:layoutAnimation="@anim/layout_sl_in"
+            android:paddingStart="16dp"
+            android:paddingEnd="0dp"
+            android:paddingBottom="16dp" />
+
+        <GridLayout
+            android:id="@+id/ex_skeleton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:columnCount="2"
+            android:paddingStart="12dp"
+            android:paddingTop="14dp"
+            android:paddingEnd="12dp"
+            android:visibility="gone">
+
+            <View android:layout_width="0dp" android:layout_height="200dp" android:layout_columnWeight="1" android:layout_margin="10dp" android:background="@drawable/bg_round12" android:backgroundTint="@color/sl_bg_gray" />
+            <View android:layout_width="0dp" android:layout_height="200dp" android:layout_columnWeight="1" android:layout_margin="10dp" android:background="@drawable/bg_round12" android:backgroundTint="@color/sl_bg_gray" />
+            <View android:layout_width="0dp" android:layout_height="200dp" android:layout_columnWeight="1" android:layout_margin="10dp" android:background="@drawable/bg_round12" android:backgroundTint="@color/sl_bg_gray" />
+            <View android:layout_width="0dp" android:layout_height="200dp" android:layout_columnWeight="1" android:layout_margin="10dp" android:background="@drawable/bg_round12" android:backgroundTint="@color/sl_bg_gray" />
+        </GridLayout>
+
+        <include
+            android:id="@+id/ex_state"
+            layout="@layout/view_state" />
+    </FrameLayout>
+</LinearLayout>

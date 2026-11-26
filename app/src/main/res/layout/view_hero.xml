@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Header cong (border-radius 0 0 50% 50%) có ảnh đại diện, tên, mô tả -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/hero_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_header_curve_admin"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:paddingTop="6dp"
+    android:paddingBottom="28dp">
+
+    <FrameLayout
+        android:id="@+id/hero_avatar_box"
+        android:layout_width="76dp"
+        android:layout_height="76dp"
+        android:background="@drawable/bg_circle"
+        android:backgroundTint="@color/sl_white"
+        android:padding="3dp">
+
+        <TextView
+            android:id="@+id/hero_initials"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_circle"
+            android:backgroundTint="@color/sl_green_mid"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:textColor="@color/sl_admin"
+            android:textSize="22sp" />
+
+        <ImageView
+            android:id="@+id/hero_photo"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/cd_icon"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/hero_name"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:textColor="@color/sl_white"
+        android:textSize="20sp" />
+
+    <TextView
+        android:id="@+id/hero_sub"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:alpha="0.88"
+        android:gravity="center"
+        android:textColor="@color/sl_white"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/hero_big"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-light"
+        android:textColor="@color/sl_white"
+        android:textSize="38sp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/hero_big_sub"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:alpha="0.85"
+        android:textColor="@color/sl_white"
+        android:textSize="11sp"
+        android:visibility="gone" />
+</LinearLayout>

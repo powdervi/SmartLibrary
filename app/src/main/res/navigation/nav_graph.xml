@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Đồ thị điều hướng phẳng. Đối số "access" khai báo quyền truy cập (RoleGuard):
+  PUBLIC = không cần đăng nhập · ANY = mọi vai trò · ADMIN = Thủ thư · USER = Sinh viên.
+-->
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/nav_graph"
+    app:startDestination="@id/splash">
+
+    <!-- ===== Xác thực ===== -->
+    <fragment android:id="@+id/splash" android:name="com.smartlibrary.app.ui.auth.SplashFragment" android:label="Smart Library">
+        <argument android:name="access" app:argType="string" android:defaultValue="PUBLIC" />
+    </fragment>
+    <fragment android:id="@+id/login" android:name="com.smartlibrary.app.ui.auth.LoginFragment" android:label="Đăng nhập">
+        <argument android:name="access" app:argType="string" android:defaultValue="PUBLIC" />
+    </fragment>
+
+    <!-- ===== Sinh viên ===== -->
+    <fragment android:id="@+id/studentHome" android:name="com.smartlibrary.app.ui.student.dashboard.StudentHomeFragment" android:label="Trang chủ">
+        <argument android:name="access" app:argType="string" android:defaultValue="USER" />
+    </fragment>
+    <fragment android:id="@+id/explore" android:name="com.smartlibrary.app.ui.student.catalog.ExploreFragment" android:label="Khám phá">
+        <argument android:name="access" app:argType="string" android:defaultValue="USER" />
+    </fragment>
+    <fragment android:id="@+id/bookDetail" android:name="com.smartlibrary.app.ui.student.catalog.BookDetailFragment" android:label="Chi tiết sách">
+        <argument android:name="access" app:argType="string" android:defaultValue="ANY" />
+    </fragment>
+    <fragment android:id="@+id/myLoans" android:name="com.smartlibrary.app.ui.student.loans.MyLoansFragment" android:label="Sách của tôi">
+        <argument android:name="access" app:argType="string" android:defaultValue="USER" />
+    </fragment>
+    <fragment android:id="@+id/loanHistory" android:name="com.smartlibrary.app.ui.student.loans.LoanHistoryFragment" android:label="Lịch sử mượn">
+        <argument android:name="access" app:argType="string" android:defaultValue="USER" />
+    </fragment>
+    <fragment android:id="@+id/myCard" android:name="com.smartlibrary.app.ui.student.card.MyCardFragment" android:label="Thẻ thư viện">
+        <argument android:name="access" app:argType="string" android:defaultValue="USER" />
+    </fragment>
+    <fragment android:id="@+id/wallet" android:name="com.smartlibrary.app.ui.student.card.WalletFragment" android:label="Số dư &amp; phí phạt">
+        <argument android:name="access" app:argType="string" android:defaultValue="USER" />
+    </fragment>
+    <fragment android:id="@+id/studentProfile" android:name="com.smartlibrary.app.ui.common.ProfileFragment" android:label="Hồ sơ">
+        <argument android:name="access" app:argType="string" android:defaultValue="USER" />
+    </fragment>
+
+    <!-- ===== Dùng chung ===== -->
+    <fragment android:id="@+id/loanDetail" android:name="com.smartlibrary.app.ui.common.LoanDetailFragment" android:label="Chi tiết lượt mượn">
+        <argument android:name="access" app:argType="string" android:defaultValue="ANY" />
+    </fragment>
+    <fragment android:id="@+id/txDetail" android:name="com.smartlibrary.app.ui.common.TxDetailFragment" android:label="Chi tiết giao dịch">
+        <argument android:name="access" app:argType="string" android:defaultValue="ANY" />
+    </fragment>
+    <fragment android:id="@+id/settings" android:name="com.smartlibrary.app.ui.common.SettingsFragment" android:label="Cài đặt">
+        <argument android:name="access" app:argType="string" android:defaultValue="ANY" />
+    </fragment>
+
+    <!-- ===== Thủ thư ===== -->
+    <fragment android:id="@+id/adminHome" android:name="com.smartlibrary.app.ui.admin.dashboard.AdminHomeFragment" android:label="Tổng quan">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/reader" android:name="com.smartlibrary.app.ui.admin.card.ReaderFragment" android:label="Đầu đọc thẻ ảo">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/borrow" android:name="com.smartlibrary.app.ui.admin.loan.BorrowFragment" android:label="Mượn sách">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/adminMore" android:name="com.smartlibrary.app.ui.admin.dashboard.AdminMoreFragment" android:label="Thêm">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/returnBook" android:name="com.smartlibrary.app.ui.admin.loan.ReturnFragment" android:label="Trả sách">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/activeLoans" android:name="com.smartlibrary.app.ui.admin.loan.ActiveLoansFragment" android:label="Lượt mượn">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/finance" android:name="com.smartlibrary.app.ui.admin.wallet.FinanceFragment" android:label="Nạp tiền / Phạt">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/finOverview" android:name="com.smartlibrary.app.ui.admin.wallet.FinOverviewFragment" android:label="Tài chính">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/cards" android:name="com.smartlibrary.app.ui.admin.card.CardListFragment" android:label="Thẻ thông minh">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/cardDetail" android:name="com.smartlibrary.app.ui.admin.card.CardDetailFragment" android:label="Chi tiết thẻ">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/cardEdit" android:name="com.smartlibrary.app.ui.admin.card.CardEditFragment" android:label="Hồ sơ thẻ">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/issueCard" android:name="com.smartlibrary.app.ui.admin.card.IssueCardFragment" android:label="Phát hành thẻ">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/changePin" android:name="com.smartlibrary.app.ui.admin.card.ChangePinFragment" android:label="Đổi PIN">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/puk" android:name="com.smartlibrary.app.ui.admin.card.PukFragment" android:label="Mở khóa PUK">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/renew" android:name="com.smartlibrary.app.ui.admin.card.RenewFragment" android:label="Gia hạn thẻ">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/patrons" android:name="com.smartlibrary.app.ui.admin.reader.PatronListFragment" android:label="Bạn đọc">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/patronDetail" android:name="com.smartlibrary.app.ui.admin.reader.PatronDetailFragment" android:label="Hồ sơ bạn đọc">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/patronForm" android:name="com.smartlibrary.app.ui.admin.reader.PatronFormFragment" android:label="Bạn đọc">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/books" android:name="com.smartlibrary.app.ui.admin.book.BookListFragment" android:label="Kho sách">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/adminBookDetail" android:name="com.smartlibrary.app.ui.admin.book.AdminBookDetailFragment" android:label="Chi tiết sách">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/bookForm" android:name="com.smartlibrary.app.ui.admin.book.BookFormFragment" android:label="Sách">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/copies" android:name="com.smartlibrary.app.ui.admin.book.CopyListFragment" android:label="Bản sao">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/txList" android:name="com.smartlibrary.app.ui.admin.transaction.TxListFragment" android:label="Nhật ký giao dịch">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/recon" android:name="com.smartlibrary.app.ui.admin.reconciliation.ReconListFragment" android:label="Trung tâm đối soát">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/reconDetail" android:name="com.smartlibrary.app.ui.admin.reconciliation.ReconDetailFragment" android:label="Chi tiết đối soát">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/notifications" android:name="com.smartlibrary.app.ui.admin.dashboard.NotificationsFragment" android:label="Thông báo">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/adminProfile" android:name="com.smartlibrary.app.ui.common.ProfileFragment" android:label="Hồ sơ thủ thư">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+</navigation>

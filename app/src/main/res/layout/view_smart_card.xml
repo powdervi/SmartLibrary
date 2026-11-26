@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/card_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_smart_card"
+    android:clipChildren="true"
+    android:elevation="10dp"
+    android:outlineProvider="background">
+
+    <View
+        android:layout_width="220dp"
+        android:layout_height="220dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="-70dp"
+        android:layout_marginEnd="-60dp"
+        android:background="@drawable/bg_circle"
+        android:backgroundTint="@color/sl_card_circle" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="18dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/SL.Logo"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/app_name"
+                    android:textColor="@color/sl_white"
+                    android:textSize="17sp" />
+
+                <TextView
+                    android:id="@+id/card_subtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:alpha="0.8"
+                    android:letterSpacing="0.08"
+                    android:text="THẺ THƯ VIỆN SINH VIÊN"
+                    android:textColor="@color/sl_white"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="34dp"
+                android:layout_height="26dp"
+                android:background="@drawable/bg_chip_gold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="26dp"
+            android:gravity="bottom"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:layout_width="58dp"
+                android:layout_height="72dp"
+                android:background="@drawable/bg_photo_slot"
+                android:clipToOutline="true"
+                android:outlineProvider="background">
+
+                <TextView
+                    android:id="@+id/card_initials"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:textColor="@color/sl_green_pale"
+                    android:textSize="18sp" />
+
+                <ImageView
+                    android:id="@+id/card_photo"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/cd_icon"
+                    android:scaleType="centerCrop" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/card_name"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:textColor="@color/sl_white"
+                    android:textSize="17sp" />
+
+                <TextView
+                    android:id="@+id/card_sid"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:alpha="0.85"
+                    android:fontFamily="monospace"
+                    android:textColor="@color/sl_white"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/card_no"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:letterSpacing="0.06"
+                    android:textColor="@color/sl_white"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/card_status"
+                    style="@style/SL.Pill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:backgroundTint="@color/sl_green"
+                    android:textColor="@color/sl_white"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/card_expiry"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:alpha="0.8"
+                    android:textColor="@color/sl_white"
+                    android:textSize="10sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <GridLayout
+            android:id="@+id/card_details"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:columnCount="2"
+            android:paddingTop="14dp">
+
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:alpha="0.7" android:text="Khoa" android:textColor="@color/sl_white" android:textSize="12sp" />
+                <TextView android:id="@+id/card_faculty" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/sl_white" android:textSize="14sp" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:orientation="vertical">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:alpha="0.7" android:text="Khóa" android:textColor="@color/sl_white" android:textSize="12sp" />
+                <TextView android:id="@+id/card_cohort" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/sl_white" android:textSize="14sp" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:layout_marginTop="12dp" android:orientation="vertical">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:alpha="0.7" android:text="Ngày cấp" android:textColor="@color/sl_white" android:textSize="12sp" />
+                <TextView android:id="@+id/card_issued" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/sl_white" android:textSize="14sp" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:layout_marginTop="12dp" android:orientation="vertical">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:alpha="0.7" android:text="Đồng bộ lần cuối" android:textColor="@color/sl_white" android:textSize="12sp" />
+                <TextView android:id="@+id/card_sync" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/sl_white" android:textSize="14sp" />
+            </LinearLayout>
+        </GridLayout>
+
+        <ImageView
+            android:id="@+id/card_chevron"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="6dp"
+            android:alpha="0.8"
+            android:contentDescription="@string/cd_icon"
+            android:src="@drawable/ic_expand_more" />
+    </LinearLayout>
+</FrameLayout>

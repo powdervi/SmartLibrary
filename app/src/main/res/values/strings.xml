@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Smart Library</string>
+    <string name="tagline">Thẻ thư viện thông minh\ncủa trường bạn</string>
+    <string name="splash_sub">Thẻ thư viện thông minh</string>
+    <string name="role_student">Sinh viên</string>
+    <string name="role_admin">Thủ thư</string>
+    <string name="password">Mật khẩu</string>
+    <string name="login">Đăng nhập</string>
+    <string name="login_note">Tài khoản do thư viện cấp. Liên hệ quầy thủ thư nếu cần hỗ trợ.</string>
+    <string name="demo_note">Chế độ Demo · dữ liệu mô phỏng phản hồi REST từ Backend. PIN demo 1234 · PUK demo 12345678. Thông tin đăng nhập demo không phải cơ chế bảo mật thật.</string>
+    <string name="back">Quay lại</string>
+    <string name="retry">Thử lại</string>
+    <string name="cancel">Hủy</string>
+    <string name="logout">Đăng xuất</string>
+    <string name="search_books">Tìm tên sách, tác giả…</string>
+    <string name="nav_home">Trang chủ</string>
+    <string name="nav_explore">Khám phá</string>
+    <string name="nav_loans">Sách mượn</string>
+    <string name="nav_card">Thẻ</string>
+    <string name="nav_profile">Hồ sơ</string>
+    <string name="nav_dashboard">Tổng quan</string>
+    <string name="nav_reader">Đầu đọc</string>
+    <string name="nav_borrow">Mượn sách</string>
+    <string name="nav_more">Thêm</string>
+    <string name="cd_icon">Biểu tượng</string>
+    <string name="processing_write">Đang ghi giao dịch lên thẻ…</string>
+    <string name="processing_sub">Không rút thẻ khỏi đầu đọc</string>
+</resources>

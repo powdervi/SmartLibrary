@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Thiết kế gốc chỉ có giao diện sáng, nên ứng dụng dùng Light theme -->
+    <style name="Base.Theme.SmartLibrary" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/sl_green_text</item>
+        <item name="colorOnPrimary">@color/sl_white</item>
+        <item name="colorPrimaryContainer">@color/sl_green_soft</item>
+        <item name="colorOnPrimaryContainer">@color/sl_green_dark</item>
+        <item name="colorSecondary">@color/sl_admin</item>
+        <item name="colorSecondaryContainer">@color/sl_admin_pill</item>
+        <item name="colorOnSecondaryContainer">@color/sl_admin</item>
+        <item name="colorError">@color/sl_red</item>
+        <item name="android:colorBackground">@color/sl_white</item>
+        <item name="colorSurface">@color/sl_white</item>
+        <item name="colorOnSurface">@color/sl_text</item>
+        <item name="colorOnSurfaceVariant">@color/sl_text_muted</item>
+        <item name="colorOutline">@color/sl_border_input</item>
+        <item name="colorSurfaceContainerLow">@color/sl_white</item>
+        <item name="colorSurfaceContainer">@color/sl_white</item>
+        <item name="colorSurfaceContainerHigh">@color/sl_white</item>
+        <item name="android:windowBackground">@color/sl_white</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="textInputStyle">@style/Widget.SL.Input</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.SL.Sheet</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.SL.Dialog</item>
+    </style>
+    <style name="Theme.SmartLibrary" parent="Base.Theme.SmartLibrary" />
+
+    <style name="ThemeOverlay.SL.Sheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.SL.Sheet</item>
+    </style>
+    <style name="Widget.SL.Sheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">@color/sl_white</item>
+        <item name="shapeAppearance">@style/Shape.SL.Sheet</item>
+    </style>
+    <style name="Shape.SL.Sheet" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">26dp</item>
+        <item name="cornerSizeTopRight">26dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+    <style name="ThemeOverlay.SL.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="shapeAppearanceCornerExtraLarge">@style/Shape.SL.Dialog</item>
+        <item name="colorSurfaceContainerHigh">@color/sl_white</item>
+        <item name="colorPrimary">@color/sl_admin</item>
+    </style>
+    <style name="Shape.SL.Dialog" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">24dp</item>
+    </style>
+</resources>
