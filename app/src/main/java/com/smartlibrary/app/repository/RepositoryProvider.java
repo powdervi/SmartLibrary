@@ -1,5 +1,12 @@
 package com.smartlibrary.app.repository;
 
+import com.smartlibrary.app.network.ApiClient;
+import com.smartlibrary.app.network.CredentialStore;
+import com.smartlibrary.app.repository.remote.RemoteAuthRepository;
+import com.smartlibrary.app.repository.remote.RemoteCalls;
+import com.smartlibrary.app.repository.remote.RemoteStudentRepository;
+import com.smartlibrary.app.utils.SessionManager;
+
 import androidx.lifecycle.LiveData;
 
 import com.smartlibrary.app.demo.DemoDataStore;
@@ -15,8 +22,9 @@ import com.smartlibrary.app.repository.mock.MockWalletRepository;
 import com.smartlibrary.app.repository.remote.RemoteBookRepository;
 
 /**
- * Service locator: chọn triển khai mock hoặc Retrofit. Đổi ApiConfig.USE_MOCK = false
- * và bổ sung các Remote*Repository khi Backend Spring Boot sẵn sàng.
+ * Service locator: chọn triển khai mock hoặc Retrofit THEO MODULE.
+ * Auth + Sinh viên: REST khi ApiConfig.REMOTE_AUTH / REMOTE_STUDENTS (Phase 1).
+ * Sách, Thẻ, Mượn/Trả, Ví, Giao dịch, Đối soát: vẫn Mock (Chế độ mô phỏng) — không phải dữ liệu Backend.
  */
 public final class RepositoryProvider {
     private static AuthRepository auth;
@@ -30,9 +38,49 @@ public final class RepositoryProvider {
 
     private RepositoryProvider() {}
 
-    public static synchronized AuthRepository auth() { if (auth == null) auth = new MockAuthRepository(); return auth; }
+    /** Auth thật (HTTP Basic, GET /api/v1/auth/me) khi ApiConfig.REMOTE_AUTH. */
+    public static synchronized AuthRepository auth() {
+        if (auth == null) {
+            auth = ApiConfig.REMOTE_AUTH
+                    ? new RemoteAuthRepository(ApiClient.service(), CredentialStore.app(), SessionManager.get())
+                    : new MockAuthRepository();
+        }
+        return auth;
+    }
 
-    public static synchronized ReaderRepository readers() { if (readers == null) readers = new MockReaderRepository(); return readers; }
+    /** Hồ sơ sinh viên thật (/api/v1/students) khi ApiConfig.REMOTE_STUDENTS. */
+    public static synchronized ReaderRepository readers() {
+        if (readers == null) {
+            readers = ApiConfig.REMOTE_STUDENTS
+                    ? new RemoteStudentRepository(ApiClient.service(), new RemoteCalls(RepositoryProvider::onSessionRejected))
+                    : new MockReaderRepository();
+        }
+        return readers;
+    }
+
+    private static ReaderRepository demoReaders;
+
+    /**
+     * Bạn đọc của bộ dữ liệu mô phỏng — CHỈ cho các luồng còn mock (Phát hành thẻ…) để không ghép
+     * thẻ/khoản mượn giả với hồ sơ thật. Không dùng cho màn Bạn đọc/Hồ sơ.
+     */
+    public static synchronized ReaderRepository demoReaders() {
+        if (demoReaders == null) demoReaders = ApiConfig.REMOTE_STUDENTS ? new MockReaderRepository() : readers();
+        return demoReaders;
+    }
+
+    /** Backend trả 401 cho phiên đang dùng (tài khoản bị khóa, đổi mật khẩu…): xóa credentials + phiên. */
+    private static void onSessionRejected() {
+        CredentialStore.app().clear();
+        SessionManager.get().expire();
+    }
+
+    public static boolean isRemoteAuth() { return ApiConfig.REMOTE_AUTH; }
+
+    public static boolean isRemoteStudents() { return ApiConfig.REMOTE_STUDENTS; }
+
+    /** true = module Sinh viên chạy REST nhưng Thẻ/Mượn/Ví… vẫn mô phỏng → phải ghi nhãn. */
+    public static boolean isMixedMode() { return ApiConfig.REMOTE_AUTH; }
 
     public static synchronized BookRepository books() {
         if (books == null) books = ApiConfig.USE_MOCK ? new MockBookRepository() : new RemoteBookRepository();

@@ -4,19 +4,23 @@ import com.smartlibrary.app.model.Book;
 import com.smartlibrary.app.model.BookCopy;
 import com.smartlibrary.app.model.LibraryTransaction;
 import com.smartlibrary.app.model.SmartCard;
-import com.smartlibrary.app.model.UserAccount;
+import com.smartlibrary.app.network.dto.AccountResponse;
 import com.smartlibrary.app.network.dto.BookRequest;
 import com.smartlibrary.app.network.dto.BorrowRequest;
 import com.smartlibrary.app.network.dto.CopyRequest;
-import com.smartlibrary.app.network.dto.LoginRequest;
+import com.smartlibrary.app.network.dto.CreateStudentRequest;
 import com.smartlibrary.app.network.dto.MoneyRequest;
 import com.smartlibrary.app.network.dto.PinRequest;
+import com.smartlibrary.app.network.dto.StudentResponse;
+import com.smartlibrary.app.network.dto.UpdateStudentRequest;
 
 import java.util.List;
 
 import retrofit2.Call;
 import retrofit2.http.Body;
 import retrofit2.http.GET;
+import retrofit2.http.Header;
+import retrofit2.http.PATCH;
 import retrofit2.http.POST;
 import retrofit2.http.PUT;
 import retrofit2.http.Path;
@@ -24,8 +28,38 @@ import retrofit2.http.Query;
 
 /** Hợp đồng REST với Backend Spring Boot. Backend chịu trách nhiệm điều phối CardGateway/APDU. */
 public interface ApiService {
-    @POST("api/auth/login")
-    Call<ApiEnvelope<UserAccount>> login(@Body LoginRequest body);
+
+    // ===== Auth — ĐÃ ĐỐI CHIẾU Backend (AuthController) =====
+
+    /** Đăng nhập = xác thực HTTP Basic. Header truyền tường minh để chưa lưu credentials khi sai. */
+    @GET("api/v1/auth/me")
+    Call<ApiEnvelope<AccountResponse>> me(@Header("Authorization") String basicAuthorization);
+
+    // ===== Students — ĐÃ ĐỐI CHIẾU Backend (StudentController) =====
+
+    /** STUDENT: hồ sơ gắn với tài khoản đang xác thực. */
+    @GET("api/v1/students/me")
+    Call<ApiEnvelope<StudentResponse>> myStudentProfile();
+
+    /** ADMIN. sort ∈ {studentCode, fullName, classDepartment, createdAt},{asc|desc}. */
+    @GET("api/v1/students")
+    Call<ApiEnvelope<List<StudentResponse>>> searchStudents(@Query("keyword") String keyword,
+                                                             @Query("classDepartment") String classDepartment,
+                                                             @Query("hasAccount") Boolean hasAccount,
+                                                             @Query("page") Integer page,
+                                                             @Query("size") Integer size,
+                                                             @Query("sort") String sort);
+
+    @GET("api/v1/students/{id}")
+    Call<ApiEnvelope<StudentResponse>> student(@Path("id") long id);
+
+    @POST("api/v1/students")
+    Call<ApiEnvelope<StudentResponse>> createStudent(@Body CreateStudentRequest body);
+
+    @PATCH("api/v1/students/{id}")
+    Call<ApiEnvelope<StudentResponse>> updateStudent(@Path("id") long id, @Body UpdateStudentRequest body);
+
+    // ===== CHƯA ĐỐI CHIẾU — Backend chưa có các endpoint dưới đây (xem docs/ANDROID_API_INVENTORY.md) =====
 
     @GET("api/books")
     Call<ApiEnvelope<List<Book>>> books(@Query("q") String query, @Query("category") String category);

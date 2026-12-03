@@ -16,15 +16,24 @@ import com.smartlibrary.app.demo.DemoCredentials;
 import com.smartlibrary.app.model.Result;
 import com.smartlibrary.app.model.Role;
 import com.smartlibrary.app.model.UserAccount;
+import com.smartlibrary.app.repository.RepositoryProvider;
 import com.smartlibrary.app.ui.BaseFragment;
 import com.smartlibrary.app.utils.Ui;
 import com.smartlibrary.app.viewmodel.AuthViewModel;
 
-/** Đăng nhập theo vai trò (demo): Sinh viên → Trang chủ, Thủ thư → Tổng quan. */
+/**
+ * Đăng nhập.
+ * <ul>
+ *   <li>Remote (ApiConfig.REMOTE_AUTH): username/password → GET /api/v1/auth/me (HTTP Basic);
+ *       vai trò do Backend trả quyết định điều hướng. Không có lựa chọn vai trò, không điền sẵn mật khẩu.</li>
+ *   <li>Chế độ Demo: chọn vai trò + tài khoản mẫu như trước.</li>
+ * </ul>
+ */
 public class LoginFragment extends BaseFragment {
     private FragmentLoginBinding b;
     private AuthViewModel vm;
     private Role role = Role.USER;
+    private final boolean remote = RepositoryProvider.isRemoteAuth();
 
     @Override protected boolean topLevel() { return true; }
 
@@ -38,10 +47,18 @@ public class LoginFragment extends BaseFragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle s) {
         vm = new ViewModelProvider(this).get(AuthViewModel.class);
-        b.roleStudent.setOnClickListener(v -> pick(Role.USER));
-        b.roleAdmin.setOnClickListener(v -> pick(Role.ADMIN));
-        pick(Role.USER);
-        b.loginPassword.setText(DemoCredentials.DEMO_PASSWORD);
+        if (remote) {
+            // Vai trò do Backend quyết định → bỏ lựa chọn vai trò để tránh hiểu nhầm.
+            b.roleToggle.setVisibility(View.GONE);
+            b.loginIdBox.setHint("Tên đăng nhập");
+            b.loginId.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            b.loginButton.setBackgroundTintList(requireContext().getColorStateList(R.color.btn_student));
+        } else {
+            b.roleStudent.setOnClickListener(v -> pick(Role.USER));
+            b.roleAdmin.setOnClickListener(v -> pick(Role.ADMIN));
+            pick(Role.USER);
+            b.loginPassword.setText(DemoCredentials.DEMO_PASSWORD);
+        }
         b.loginButton.setOnClickListener(v -> submit());
         vm.busy().observe(getViewLifecycleOwner(), busy -> {
             b.loginButton.setEnabled(!busy);
@@ -52,6 +69,8 @@ public class LoginFragment extends BaseFragment {
             if (r == null) return;
             if (r.isOk()) enter(r.data);
             else {
+                // Không xóa username; xóa mật khẩu khi sai thông tin/tài khoản bị khóa.
+                if (r.httpStatus == 401) b.loginPassword.setText(null);
                 b.loginPasswordBox.setError(r.message);
                 Ui.shake(b.loginForm);
             }
@@ -75,8 +94,10 @@ public class LoginFragment extends BaseFragment {
     private void submit() {
         String id = b.loginId.getText() == null ? "" : b.loginId.getText().toString();
         String pw = b.loginPassword.getText() == null ? "" : b.loginPassword.getText().toString();
-        if (id.trim().isEmpty()) { b.loginIdBox.setError("Nhập mã đăng nhập"); return; }
+        if (id.trim().isEmpty()) { b.loginIdBox.setError(remote ? "Nhập tên đăng nhập" : "Nhập mã đăng nhập"); return; }
         b.loginIdBox.setError(null);
+        if (remote && pw.isEmpty()) { b.loginPasswordBox.setError("Nhập mật khẩu"); return; }
+        b.loginPasswordBox.setError(null);
         vm.login(id, pw, role);
     }
 

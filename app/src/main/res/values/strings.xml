@@ -7,6 +7,8 @@
     <string name="role_admin">Thủ thư</string>
     <string name="password">Mật khẩu</string>
     <string name="login">Đăng nhập</string>
+    <string name="sim_banner">CHẾ ĐỘ MÔ PHỎNG · dữ liệu màn hình này chưa lấy từ Backend</string>
+    <string name="session_expired">Phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại.</string>
     <string name="login_note">Tài khoản do thư viện cấp. Liên hệ quầy thủ thư nếu cần hỗ trợ.</string>
     <string name="demo_note">Chế độ Demo · dữ liệu mô phỏng phản hồi REST từ Backend. PIN demo 1234 · PUK demo 12345678. Thông tin đăng nhập demo không phải cơ chế bảo mật thật.</string>
     <string name="back">Quay lại</string>

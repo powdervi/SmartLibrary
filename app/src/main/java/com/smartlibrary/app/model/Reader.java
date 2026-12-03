@@ -14,6 +14,15 @@ public class Reader {
     public CardStatus cardStatus;
     public int activeLoans;
     public long debt;
+    // ---- Trường của Backend thật (students) ----
+    /** ISO yyyy-MM-dd. */
+    public String dateOfBirth;
+    public String classDepartment;
+    public String avatarUrl;
+    /** users.id nếu hồ sơ đã liên kết tài khoản đăng nhập. */
+    public Long userId;
+    public String createdAt;
+    public String updatedAt;
 
     public String initials() {
         if (fullName == null || fullName.trim().isEmpty()) return "?";
@@ -27,6 +36,8 @@ public class Reader {
         r.id = id; r.studentCode = studentCode; r.fullName = fullName; r.email = email; r.phone = phone;
         r.faculty = faculty; r.cohort = cohort; r.cardId = cardId; r.cardStatus = cardStatus;
         r.activeLoans = activeLoans; r.debt = debt;
+        r.dateOfBirth = dateOfBirth; r.classDepartment = classDepartment; r.avatarUrl = avatarUrl;
+        r.userId = userId; r.createdAt = createdAt; r.updatedAt = updatedAt;
         return r;
     }
 }

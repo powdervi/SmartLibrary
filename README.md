@@ -54,19 +54,26 @@ Trong kho dữ liệu chúng được lưu dạng băm SHA-256, không ghi log.
 ## Kịch bản demo gợi ý
 
 1. **Thủ thư → Đầu đọc**: chọn thẻ Minh Anh. Thẻ trượt vào khe (MotionLayout), LED nhấp nháy, rồi hiện CONNECTED.
+   Ban đầu chỉ có **GET_STATUS** (CardID, vòng đời, lần thử PIN/PUK) và tra cứu **MySQL** (họ tên, MSSV).
+   Bấm **"Xác thực PIN để xem dữ liệu trên thẻ"** → nhập PIN → mới hiện sách đang mượn, số dư, nợ, hồ sơ mã hóa.
 2. **Mượn sách**: chọn bản sao → kiểm tra 6 điều kiện → nhập PIN (thử sai để thấy hiệu ứng lắc) → xác nhận → biên lai, bộ đếm 0127 → 0128.
 3. **Đăng xuất → Sinh viên**: trang chủ hiện "Đang mượn 4/5" và sách mới (dữ liệu dùng chung).
 4. **Trả sách** với thẻ Trần Quốc Bảo, sách *Tắt đèn*: quá hạn 6 ngày 10 giờ, làm tròn lên 7 ngày → phạt 14.000đ, trừ vào số dư trước.
 5. **Nạp tiền / Thanh toán phạt**: thử nạp vượt 5.000.000đ để xem thông báo từ chối.
 6. **Thẻ Lê Thu Hà → Mở khóa PUK**; nhập sai PUK 5 lần thì thẻ bị hủy.
-7. **Trung tâm đối soát → Lệch bộ đếm → Kiểm tra lại**: hệ thống giữ nguyên chênh lệch, không tự sửa.
-8. **Cài đặt → "Mất phản hồi ở giao dịch ghi kế tiếp"**: giao dịch kế tiếp chuyển sang trạng thái chờ đối soát; "Kiểm tra lại" sẽ xác nhận nhờ lịch sử lưu trên thẻ.
-9. **Cài đặt → Đặt lại dữ liệu demo**.
+7. **Chi tiết thẻ → Gia hạn**: chọn hạn mới (hạn phải sau hạn hiện tại) → thủ thư nhập **PUK 8 số** (không cần PIN) → xác nhận.
+8. **Chi tiết thẻ → Cập nhật ảnh**: chọn ảnh (JPG/PNG ≤ 2 MB) hoặc "Dùng ảnh mẫu" / "Ảnh khó nén". Ứng dụng cắt 3×4,
+   thu nhỏ 120×160 → 96×128 và nén JPEG lặp (q 0.95 → 0.35) cho tới khi **số byte thực tế ≤ 3.072 B**; không đạt thì báo lỗi.
+9. **Trung tâm đối soát → Lệch bộ đếm → Kiểm tra lại**: hệ thống giữ nguyên chênh lệch, không tự sửa.
+10. **Cài đặt → "Mất phản hồi ở giao dịch ghi kế tiếp"**: giao dịch kế tiếp chuyển sang trạng thái chờ đối soát; "Kiểm tra lại" sẽ xác nhận nhờ lịch sử lưu trên thẻ.
+11. **Cài đặt → Đặt lại dữ liệu demo**.
 
 ## Ghi chú
 
 - Thiết kế gốc chỉ có giao diện sáng, nên ứng dụng không làm dark mode.
-- Theo yêu cầu đặc tả, **gia hạn thẻ cần PUK** (thiết kế dùng PIN). "Kiểm tra lại" ở Trung tâm đối soát thay cho nút
+- Gia hạn thẻ dùng **PUK do thủ thư nhập**, đúng như thiết kế mới; PUK không được lưu hay ghi log.
+- Màn hình sinh viên chỉ dùng dữ liệu Backend/MySQL đã đồng bộ, không yêu cầu PIN.
+- "Kiểm tra lại" ở Trung tâm đối soát thay cho nút
   "Đồng bộ theo thẻ" của thiết kế, vì hệ thống không được tự điều chỉnh số liệu.
 - Hiện chỉ có `RemoteBookRepository` được viết đầy đủ với Retrofit. Các repository khác cần viết theo cùng khuôn mẫu
   khi tích hợp Backend thật.

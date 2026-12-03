@@ -1,3 +1,12 @@
+// Cấu hình tích hợp Backend (ghi đè bằng -P hoặc gradle.properties):
+//   smartlib.remoteAuth=true|false      Auth qua REST (HTTP Basic) hay Chế độ Demo
+//   smartlib.remoteStudents=true|false  Module Sinh viên qua REST (cần remoteAuth=true)
+//   smartlib.debugApiUrl=http://10.0.2.2:8080/   (debug, cleartext chỉ cho host local)
+//   smartlib.releaseApiUrl=https://...           (release, bắt buộc HTTPS)
+fun prop(name: String, def: String): String = (project.findProperty(name) as String?) ?: def
+val remoteAuth = prop("smartlib.remoteAuth", "true").toBoolean()
+val remoteStudents = prop("smartlib.remoteStudents", "true").toBoolean()
+
 plugins {
     alias(libs.plugins.android.application)
 }
@@ -16,14 +25,24 @@ android {
         versionName = "1.0-demo"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("boolean", "REMOTE_AUTH", remoteAuth.toString())
+        buildConfigField("boolean", "REMOTE_STUDENTS", remoteStudents.toString())
     }
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "API_BASE_URL", "\"" + prop("smartlib.debugApiUrl", "http://10.0.2.2:8080/") + "\"")
+        }
         release {
+            val releaseUrl = prop("smartlib.releaseApiUrl", "https://smartlibrary.invalid/")
+            require(releaseUrl.startsWith("https://")) { "smartlib.releaseApiUrl phải dùng HTTPS" }
+            buildConfigField("String", "API_BASE_URL", "\"" + releaseUrl + "\"")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -51,6 +70,7 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.gson)
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(libs.ext.junit)
     androidTestImplementation(libs.espresso.core)
 }

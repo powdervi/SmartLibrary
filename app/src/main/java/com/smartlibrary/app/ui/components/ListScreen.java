@@ -23,6 +23,9 @@ public class ListScreen<T> {
     private final ListAdapterKit<T> adapter;
     private String filter;
     private OnQuery onQuery;
+    /** >0: chờ người dùng ngừng gõ rồi mới tìm (giảm số request tới Backend). */
+    private long debounceMs;
+    private final Runnable debounced = this::reload;
 
     public ListScreen(FragmentListBinding b, ListAdapterKit<T> adapter) {
         this.b = b;
@@ -39,7 +42,11 @@ public class ListScreen<T> {
         b.listSearch.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int c, int d) { }
             @Override public void onTextChanged(CharSequence s, int a, int c, int d) { }
-            @Override public void afterTextChanged(Editable s) { reload(); }
+            @Override public void afterTextChanged(Editable s) {
+                if (debounceMs <= 0) { reload(); return; }
+                b.listSearch.removeCallbacks(debounced);
+                b.listSearch.postDelayed(debounced, debounceMs);
+            }
         });
         return this;
     }
@@ -67,6 +74,26 @@ public class ListScreen<T> {
     }
 
     public ListScreen<T> onQuery(OnQuery q) { onQuery = q; return this; }
+
+    public ListScreen<T> debounce(long ms) { debounceMs = ms; return this; }
+
+    /** Gọi khi cuộn gần cuối danh sách (phân trang phía Backend). */
+    public ListScreen<T> onEndReached(Runnable r) {
+        b.listRecycler.addOnScrollListener(new androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(@androidx.annotation.NonNull androidx.recyclerview.widget.RecyclerView rv, int dx, int dy) {
+                if (dy <= 0) return;
+                LinearLayoutManager lm = (LinearLayoutManager) rv.getLayoutManager();
+                if (lm != null && lm.findLastVisibleItemPosition() >= adapter.getItemCount() - 3) r.run();
+            }
+        });
+        return this;
+    }
+
+    public void caption(String text) {
+        b.listCaption.setVisibility(text == null ? View.GONE : View.VISIBLE);
+        b.listCaption.setText(text);
+    }
 
     public String query() { return b.listSearch.getText() == null ? null : b.listSearch.getText().toString(); }
 

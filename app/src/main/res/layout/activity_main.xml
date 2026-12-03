@@ -7,6 +7,20 @@
     android:background="@color/sl_white"
     android:orientation="vertical">
 
+    <!-- Hiện khi đăng nhập qua Backend thật nhưng màn hình hiện tại vẫn dùng dữ liệu mô phỏng. -->
+    <TextView
+        android:id="@+id/sim_banner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/sl_amber_soft"
+        android:gravity="center"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="4dp"
+        android:text="@string/sim_banner"
+        android:textColor="@color/sl_amber_dark"
+        android:textSize="11sp"
+        android:visibility="gone" />
+
     <androidx.fragment.app.FragmentContainerView
         android:id="@+id/nav_host"
         android:name="androidx.navigation.fragment.NavHostFragment"

@@ -22,7 +22,42 @@ public final class Fmt {
         return (v > 0 ? "+" : "") + money(v);
     }
 
+    /** 3072 → "3.072 B". */
+    public static String bytes(long n) { return String.format(VI, "%,d B", n).replace(',', '.'); }
+
     public static String date(long t) { return t <= 0 ? "—" : new SimpleDateFormat("dd/MM/yyyy", VI).format(new Date(t)); }
+
+    /** ISO yyyy-MM-dd (Backend) → dd/MM/yyyy; null/sai định dạng → "—". */
+    public static String isoDate(String iso) {
+        if (iso == null || !iso.matches("\\d{4}-\\d{2}-\\d{2}")) return "—";
+        return iso.substring(8, 10) + "/" + iso.substring(5, 7) + "/" + iso.substring(0, 4);
+    }
+
+    /** dd/MM/yyyy (người dùng nhập) → ISO yyyy-MM-dd; null nếu không phải ngày hợp lệ. */
+    public static String vnDateToIso(String vn) {
+        if (vn == null || !vn.trim().matches("\\d{1,2}/\\d{1,2}/\\d{4}")) return null;
+        SimpleDateFormat in = new SimpleDateFormat("d/M/yyyy", VI);
+        in.setLenient(false);
+        try {
+            Date d = in.parse(vn.trim());
+            return d == null ? null : new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(d);
+        } catch (java.text.ParseException e) {
+            return null;
+        }
+    }
+
+    /** ISO-8601 Instant UTC (Backend, ví dụ 2026-12-02T09:02:17.753Z) → giờ máy dd/MM/yyyy HH:mm. */
+    public static String isoInstant(String iso) {
+        if (iso == null || iso.length() < 19) return "—";
+        SimpleDateFormat in = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
+        in.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        try {
+            Date d = in.parse(iso.substring(0, 19));
+            return d == null ? "—" : time(d.getTime());
+        } catch (java.text.ParseException e) {
+            return "—";
+        }
+    }
 
     public static String shortDate(long t) { return new SimpleDateFormat("dd/MM", VI).format(new Date(t)); }
 

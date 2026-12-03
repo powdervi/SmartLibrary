@@ -16,6 +16,9 @@ import com.smartlibrary.app.R;
 import com.smartlibrary.app.databinding.FragmentScrollBinding;
 import com.smartlibrary.app.databinding.ViewHeroBinding;
 import com.smartlibrary.app.model.UserAccount;
+import com.smartlibrary.app.model.Reader;
+import com.smartlibrary.app.repository.RepositoryProvider;
+import com.smartlibrary.app.utils.Fmt;
 import com.smartlibrary.app.ui.BaseFragment;
 import com.smartlibrary.app.ui.components.Hero;
 import com.smartlibrary.app.ui.components.MenuRows;
@@ -51,11 +54,18 @@ public class ProfileFragment extends BaseFragment {
         b.bar.getRoot().setVisibility(admin ? View.VISIBLE : View.GONE);
         if (admin) TopBar.setup(b.bar, true, "Hồ sơ thủ thư", 0, v -> back());
         else b.scrollRoot.setBackgroundColor(Ui.color(requireContext(), R.color.sl_white));
-        String initials = u.displayName.substring(u.displayName.lastIndexOf(' ') + 1, u.displayName.lastIndexOf(' ') + 2);
-        ViewHeroBinding hero = Hero.add(b.scrollHero, admin, initials, u.displayName, admin ? "Thủ thư lưu thông" : "");
+        String dn = u.displayName == null || u.displayName.trim().isEmpty() ? "?" : u.displayName.trim();
+        String initials = dn.substring(dn.lastIndexOf(' ') + 1, dn.lastIndexOf(' ') + 2).toUpperCase();
+        ViewHeroBinding hero = Hero.add(b.scrollHero, admin, initials, u.displayName, admin ? (u.remote ? "Quản trị viên" : "Thủ thư lưu thông") : "");
         hero.getRoot().setPadding(0, Ui.dp(requireContext(), admin ? 4 : 20), 0, Ui.dp(requireContext(), 30));
         LinearLayout p = b.scrollContent;
-        if (admin) {
+        if (admin && u.remote) {
+            // Tài khoản thật từ GET /api/v1/auth/me — không có mã thủ thư/quầy/ca trên Backend.
+            LinearLayout rows = Steps.infoCard(p, 0);
+            Rows.mono(rows, "Tên đăng nhập", u.loginId);
+            Rows.add(rows, "Vai trò", "Quản trị viên (ADMIN)");
+            Rows.add(rows, "Trạng thái", u.status);
+        } else if (admin) {
             LinearLayout rows = Steps.infoCard(p, 0);
             Rows.mono(rows, "Mã thủ thư", u.staffCode);
             Rows.add(rows, "Quầy", u.desk);
@@ -63,11 +73,31 @@ public class ProfileFragment extends BaseFragment {
             Rows.add(rows, "Ca làm việc", u.shift);
         } else {
             PatronViewModel vm = new ViewModelProvider(this).get(PatronViewModel.class);
-            vm.reader.observe(getViewLifecycleOwner(), r -> {
-                if (r != null && r.isOk()) hero.heroSub.setText(r.data.studentCode + " · Khoa " + r.data.faculty);
-            });
-            vm.card.observe(getViewLifecycleOwner(), r -> { if (r != null && r.isOk()) Hero.photo(hero, r.data.photoUri); });
-            vm.get(u.readerId);
+            if (u.remote && RepositoryProvider.isRemoteStudents()) {
+                // Hồ sơ do Backend xác định theo tài khoản đã xác thực (GET /api/v1/students/me).
+                LinearLayout rows = Steps.infoCard(p, 0);
+                Steps.caption(rows, "Đang tải hồ sơ…");
+                vm.reader.observe(getViewLifecycleOwner(), r -> {
+                    if (r == null) return;
+                    rows.removeAllViews();
+                    if (!r.isOk()) { Steps.note(rows, r.message, Steps.Tone.RED); return; }
+                    Reader me = r.data;
+                    hero.heroName.setText(me.fullName);
+                    hero.heroSub.setText(me.studentCode + (me.classDepartment == null ? "" : " · " + me.classDepartment));
+                    Rows.mono(rows, "MSSV", me.studentCode);
+                    Rows.add(rows, "Họ và tên", me.fullName);
+                    Rows.add(rows, "Ngày sinh", Fmt.isoDate(me.dateOfBirth));
+                    Rows.add(rows, "Lớp / Khoa", me.classDepartment == null ? "—" : me.classDepartment);
+                    Rows.mono(rows, "Tên đăng nhập", u.loginId);
+                });
+                vm.me();
+            } else {
+                vm.reader.observe(getViewLifecycleOwner(), r -> {
+                    if (r != null && r.isOk()) hero.heroSub.setText(r.data.studentCode + " · Khoa " + r.data.faculty);
+                });
+                vm.card.observe(getViewLifecycleOwner(), r -> { if (r != null && r.isOk()) Hero.photo(hero, r.data.photoUri); });
+                vm.get(u.readerId);
+            }
             LinearLayout menu = MenuRows.group(p, 0);
             MenuRows.link(menu, R.drawable.ic_badge, "Thẻ & bảo mật", true, v -> go(R.id.myCard));
             MenuRows.link(menu, R.drawable.ic_wallet, "Số dư & giao dịch", true, v -> go(R.id.wallet));
@@ -91,7 +121,7 @@ public class ProfileFragment extends BaseFragment {
         out.setMinHeight(Ui.dp(requireContext(), 48));
         out.setOnClickListener(v -> new MaterialAlertDialogBuilder(requireContext())
                 .setTitle("Đăng xuất?")
-                .setMessage("Bạn sẽ quay lại màn hình đăng nhập. Dữ liệu demo vẫn được giữ trong phiên này.")
+                .setMessage(u.remote ? "Thông tin đăng nhập sẽ bị xóa khỏi ứng dụng. Bạn cần nhập lại mật khẩu để tiếp tục." : "Bạn sẽ quay lại màn hình đăng nhập. Dữ liệu demo vẫn được giữ trong phiên này.")
                 .setNegativeButton("Hủy", null)
                 .setPositiveButton("Đăng xuất", (d, w) -> logout())
                 .show());

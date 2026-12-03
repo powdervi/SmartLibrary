@@ -18,6 +18,7 @@ import com.smartlibrary.app.databinding.ViewHeroBinding;
 import com.smartlibrary.app.model.Loan;
 import com.smartlibrary.app.model.Reader;
 import com.smartlibrary.app.model.SmartCard;
+import com.smartlibrary.app.repository.RepositoryProvider;
 import com.smartlibrary.app.ui.BaseFragment;
 import com.smartlibrary.app.ui.components.Entity;
 import com.smartlibrary.app.ui.components.Hero;
@@ -31,7 +32,11 @@ import com.smartlibrary.app.viewmodel.PatronViewModel;
 
 import java.util.List;
 
-/** Hồ sơ bạn đọc: thông tin, thẻ thư viện, sách đang mượn. */
+/**
+ * Hồ sơ bạn đọc: thông tin, thẻ thư viện, sách đang mượn.
+ * Remote: thông tin từ GET /api/v1/students/{id}; phần Thẻ/Mượn chưa tích hợp Backend nên KHÔNG
+ * hiển thị dữ liệu mô phỏng cạnh hồ sơ thật.
+ */
 public class PatronDetailFragment extends BaseFragment {
     private FragmentScrollBinding b;
     private ViewHeroBinding hero;
@@ -60,23 +65,51 @@ public class PatronDetailFragment extends BaseFragment {
         loans = new LinearLayout(requireContext());
         loans.setOrientation(LinearLayout.VERTICAL);
         p.addView(loans);
+        if (RepositoryProvider.isRemoteStudents()) {
+            Steps.note(cardBox, "Thẻ thư viện chưa tích hợp Backend ở Phase 1 (cần Java Card Simulator).", Steps.Tone.AMBER);
+            Steps.note(loans, "Mượn/trả chưa tích hợp Backend ở Phase 1.", Steps.Tone.AMBER);
+        }
         PatronViewModel vm = new ViewModelProvider(this).get(PatronViewModel.class);
-        vm.reader.observe(getViewLifecycleOwner(), r -> { if (r != null && r.isOk()) bindReader(r.data); });
+        vm.reader.observe(getViewLifecycleOwner(), r -> {
+            if (r == null) return;
+            if (r.isOk()) bindReader(r.data);
+            else bindError(r.message);
+        });
         vm.card.observe(getViewLifecycleOwner(), r -> { if (r != null) bindCard(r.isOk() ? r.data : null, id); });
         vm.loans.observe(getViewLifecycleOwner(), r -> { if (r != null && r.isOk()) bindLoans(r.data); });
         observeData(() -> vm.get(id));
     }
 
+    private void bindError(String message) {
+        hero.heroInitials.setText("!");
+        hero.heroName.setText("Không tải được hồ sơ");
+        hero.heroSub.setText("");
+        info.removeAllViews();
+        Steps.note(info, message, Steps.Tone.RED);
+    }
+
     private void bindReader(Reader r) {
         hero.heroInitials.setText(r.initials());
         hero.heroName.setText(r.fullName);
-        hero.heroSub.setText("Sinh viên · " + r.cohort);
         info.removeAllViews();
+        if (RepositoryProvider.isRemoteStudents()) {
+            hero.heroSub.setText(r.classDepartment == null ? "Sinh viên" : "Sinh viên · " + r.classDepartment);
+            Rows.mono(info, "MSSV", r.studentCode);
+            Rows.add(info, "Họ và tên", r.fullName);
+            Rows.add(info, "Ngày sinh", Fmt.isoDate(r.dateOfBirth));
+            Rows.add(info, "Lớp / Khoa", dash(r.classDepartment));
+            Rows.add(info, "Tài khoản đăng nhập", r.userId == null ? "Chưa liên kết" : "Đã liên kết");
+            Rows.add(info, "Cập nhật", Fmt.isoInstant(r.updatedAt));
+            return;
+        }
+        hero.heroSub.setText("Sinh viên · " + r.cohort);
         Rows.mono(info, "MSSV", r.studentCode);
         Rows.add(info, "Khoa", r.faculty);
         Rows.add(info, "Email", r.email);
         Rows.add(info, "Số điện thoại", r.phone);
     }
+
+    private static String dash(String s) { return s == null || s.isEmpty() ? "—" : s; }
 
     private void bindCard(SmartCard c, String readerId) {
         cardBox.removeAllViews();

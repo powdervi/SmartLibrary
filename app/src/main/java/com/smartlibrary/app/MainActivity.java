@@ -19,6 +19,7 @@ import com.smartlibrary.app.databinding.ActivityMainBinding;
 import com.smartlibrary.app.model.Role;
 import com.smartlibrary.app.model.UserAccount;
 import com.smartlibrary.app.navigation.RoleGuard;
+import com.smartlibrary.app.repository.RepositoryProvider;
 import com.smartlibrary.app.utils.SessionManager;
 import com.smartlibrary.app.utils.Ui;
 
@@ -32,6 +33,10 @@ public class MainActivity extends AppCompatActivity {
             R.id.studentHome, R.id.explore, R.id.myLoans, R.id.myCard, R.id.studentProfile));
     private static final Set<Integer> ADMIN_TABS = new HashSet<>(Arrays.asList(
             R.id.adminHome, R.id.reader, R.id.borrow, R.id.adminMore));
+    /** Màn hình dùng dữ liệu Backend thật (Phase 1) hoặc không có dữ liệu nghiệp vụ — không gắn nhãn mô phỏng. */
+    private static final Set<Integer> REAL_DATA = new HashSet<>(Arrays.asList(
+            R.id.splash, R.id.login, R.id.patrons, R.id.patronDetail, R.id.patronForm,
+            R.id.studentProfile, R.id.adminProfile, R.id.settings));
 
     private ActivityMainBinding b;
     private NavController nav;
@@ -55,6 +60,8 @@ public class MainActivity extends AppCompatActivity {
         });
         b.bottomNav.setOnItemReselectedListener(item -> nav.popBackStack(item.getItemId(), false));
         nav.addOnDestinationChangedListener((c, d, a) -> onDestination(d));
+        // Backend từ chối phiên (401, ví dụ tài khoản vừa bị khóa) → về màn đăng nhập.
+        SessionManager.get().setExpiryListener(() -> runOnUiThread(this::onSessionExpired));
         ViewCompat.setOnApplyWindowInsetsListener(b.getRoot(), (v, insets) -> {
             Insets sys = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
@@ -64,6 +71,18 @@ public class MainActivity extends AppCompatActivity {
             v.setPadding(sys.left, sys.top, sys.right, bottom);
             return insets;
         });
+    }
+
+    @Override
+    protected void onDestroy() {
+        SessionManager.get().setExpiryListener(null);
+        super.onDestroy();
+    }
+
+    private void onSessionExpired() {
+        if (isFinishing() || isDestroyed()) return;
+        nav.navigate(R.id.login, null, new NavOptions.Builder().setPopUpTo(R.id.nav_graph, true).build());
+        Snackbar.make(b.getRoot(), R.string.session_expired, Snackbar.LENGTH_LONG).show();
     }
 
     private void openTab(int id) {
@@ -99,6 +118,7 @@ public class MainActivity extends AppCompatActivity {
             b.bottomNav.setItemActiveIndicatorColor(getColorStateList(isAdmin ? R.color.sl_admin_pill : R.color.sl_green_soft));
         }
         b.bottomNav.setVisibility(tab && user != null ? View.VISIBLE : View.GONE);
+        b.simBanner.setVisibility(RepositoryProvider.isMixedMode() && user != null && !REAL_DATA.contains(id) ? View.VISIBLE : View.GONE);
         if (tab) {
             syncingMenu = true;
             if (b.bottomNav.getMenu().findItem(id) != null) b.bottomNav.setSelectedItemId(id);
