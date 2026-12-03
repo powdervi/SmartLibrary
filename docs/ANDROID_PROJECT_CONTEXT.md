@@ -177,7 +177,7 @@ Fragment ─▶ ViewModel ─▶ RepositoryProvider ─┬─▶ RemoteAuthRepos
 | Java | source/target 11; build bằng JBR của Android Studio (`C:/Program Files/Android/Android Studio/jbr`) |
 | Thư viện | appcompat 1.7.1, material 1.14.0, activity 1.13.0, constraintlayout 2.2.1, navigation 2.8.4, lifecycle 2.8.6, recyclerview 1.3.2, glide 4.16.0, retrofit 2.11.0 + converter-gson; test: junit 4.13.2, okhttp mockwebserver 3.14.9 |
 | Lệnh build | `JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew assembleDebug testDebugUnitTest` |
-| Chế độ dữ liệu | Gradle property `smartlib.remoteAuth` / `smartlib.remoteStudents` / `smartlib.remoteCardSession` (mặc định `true`) → `BuildConfig.REMOTE_*`; `ApiConfig.USE_MOCK = true` cho module còn lại. Chế độ Demo hoàn toàn: `./gradlew -Psmartlib.remoteAuth=false assembleDebug` |
+| Chế độ dữ liệu | Gradle property `smartlib.remoteAuth` / `smartlib.remoteStudents` / `smartlib.remoteCardSession` / `smartlib.remoteCardPin` (mặc định `true`) → `BuildConfig.REMOTE_*`; `ApiConfig.USE_MOCK = true` cho module còn lại. Chế độ Demo hoàn toàn: `./gradlew -Psmartlib.remoteAuth=false assembleDebug` |
 | Backend dev | `http://10.0.2.2:8080/` (ghi đè `-Psmartlib.debugApiUrl=...`); cleartext chỉ ở bản debug cho `10.0.2.2/localhost/127.0.0.1`. Release: `-Psmartlib.releaseApiUrl=https://...` (bắt buộc HTTPS) |
 | Backend source | `C:\Users\Acer\IdeaProjects\SmartLibrary` (Spring Boot, chỉ đọc để đối chiếu; không sửa) |
 

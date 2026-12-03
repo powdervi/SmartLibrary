@@ -15,9 +15,9 @@ Android client (Java + XML, MVVM, Single Activity) của đồ án **Smart Libra
 
 ## Trạng thái tích hợp (03/12/2026 — Phase 1)
 
-- **REST thật (IMPLEMENTED — UNVERIFIED REAL BACKEND):** Auth `GET /api/v1/auth/me`; Students `GET/POST /api/v1/students`, `GET/PATCH /api/v1/students/{id}`, `GET /api/v1/students/me`; Card Session (M1) `GET /api/v1/virtual-readers`, `POST/DELETE /api/v1/card-sessions`, `GET /api/v1/card-sessions/{id}/status` (chỉ GET_STATUS). Chỉ có Mock HTTP/unit test, **chưa** chạy Backend thật.
+- **REST thật (IMPLEMENTED — UNVERIFIED REAL BACKEND):** Auth `GET /api/v1/auth/me`; Students `GET/POST /api/v1/students`, `GET/PATCH /api/v1/students/{id}`, `GET /api/v1/students/me`; Card Session (M1) `GET /api/v1/virtual-readers`, `POST/DELETE /api/v1/card-sessions`, `GET /api/v1/card-sessions/{id}/status` (GET_STATUS); M2 DRAFT `POST /card-sessions/{id}/verify-pin`, `GET /card-sessions/{id}/profile` (MockWebServer, Backend `9c5f591`). Chỉ có Mock HTTP/unit test, **chưa** chạy Backend thật.
 - **Vẫn Mock (Chế độ mô phỏng, có banner):** Sách, Thẻ (metadata, phát hành, PIN/PUK, hồ sơ/ảnh, gia hạn), Mượn/Trả, Ví, Giao dịch, Đối soát.
-- Cờ module: Gradle property `smartlib.remoteAuth`, `smartlib.remoteStudents`, `smartlib.remoteCardSession` (mặc định `true`) → `BuildConfig` → `ApiConfig.REMOTE_*`. Module mới: thêm cờ riêng, **không** bật `USE_MOCK=false` toàn cục.
+- Cờ module: Gradle property `smartlib.remoteAuth`, `smartlib.remoteStudents`, `smartlib.remoteCardSession`, `smartlib.remoteCardPin` (mặc định `true`) → `BuildConfig` → `ApiConfig.REMOTE_*`. Module mới: thêm cờ riêng, **không** bật `USE_MOCK=false` toàn cục.
 - Khuôn Remote: `repository/remote/RemoteStudentRepository` + `RemoteCalls` (envelope `{data,page,error}`, `Result.code` = `error.code` Backend, `httpStatus`, `fieldErrors`). Test: MockWebServer với JSON lấy từ Backend (`app/src/test/.../repository/remote/BackendJson`).
 - Credentials: `network/CredentialStore` (RAM) + `BasicAuthInterceptor` (chỉ origin Backend). Không thêm logging interceptor không redact.
 - Card Session: `viewmodel/CardSessionLifecycle` (một phiên, một request, không polling/retry; DELETE khi Eject/đăng xuất/huỷ Activity). Hợp đồng chính thức: Backend `docs/contracts/REST_API_CONTRACT_CURRENT.md`.
