@@ -31,7 +31,7 @@
 | txDetail | `ui/common/TxDetailFragment` | fragment_scroll | ANY | `id` | cardDetail, recon (Admin) | `GET /transactions/{id}` | MOCK |
 | settings | `ui/common/SettingsFragment` | fragment_scroll | ANY | — | — | Công cụ demo | MOCK (công cụ) |
 | adminHome | `ui/admin/dashboard/AdminHomeFragment` | fragment_admin_home | ADMIN | — | reader, borrow, returnBook, finance, issueCard, patrons, books, recon, reconDetail, txList, txDetail, cardDetail, activeLoans, notifications | PROPOSED `/dashboard/stats`, `/notices` | MOCK |
-| reader | `ui/admin/card/ReaderFragment` | fragment_reader | ADMIN | — | issueCard, borrow, returnBook, finance, cardDetail, puk, recon | `card-sessions/*` | MOCK |
+| reader | `ui/admin/card/ReaderFragment` | fragment_reader | ADMIN | — | Remote: không điều hướng đi (chỉ Insert/Eject/Đọc lại) · Demo: issueCard, borrow, returnBook, finance, cardDetail, puk, recon | `GET /api/v1/virtual-readers`, `POST/DELETE /api/v1/card-sessions`, `GET .../{id}/status` | **IMPLEMENTED — UNVERIFIED REAL BACKEND** (Remote, M1) · MOCK (Demo) |
 | borrow | `ui/admin/loan/BorrowFragment` | fragment_wizard | ADMIN | `card`? | (biên lai) | `/loans/precheck`, `/verify-pin`, `/loans/borrow` | MOCK |
 | adminMore | `ui/admin/dashboard/AdminMoreFragment` | fragment_scroll | ADMIN | — | cards, issueCard, patrons, books, activeLoans, returnBook, finOverview, finance, txList, recon, notifications, adminProfile, settings, (logout) | — | Implemented (menu) |
 | returnBook | `ui/admin/loan/ReturnFragment` | fragment_wizard | ADMIN | `card`?, `loan`? | (biên lai) | `/loans/{id}/return` | MOCK |
@@ -127,7 +127,30 @@ flowchart LR
 
 ## 4. Card Reader Flow
 
-### 4.1 CURRENT (mock — `ReaderFragment` + `ReaderDeviceViewModel`)
+### 4.0 CURRENT — Remote Card Session (M1, `smartlib.remoteCardSession=true`)
+
+```mermaid
+stateDiagram-v2
+  [*] --> EMPTY: GET /virtual-readers
+  EMPTY --> CONNECTING: Cắm thẻ · mở phiên → POST /card-sessions {readerName}
+  CONNECTING --> CONNECTED: 201 (lưu sessionId)
+  CONNECTING --> ERROR: 409 BUSY / NOT_PRESENT · 404 READER_NOT_FOUND · 503 · 504/502 · mạng
+  CONNECTING --> REMOVED: Rút trong lúc chờ (phiên trả muộn bị DELETE)
+  CONNECTED --> CONNECTED: Đọc lại trạng thái → GET .../status
+  CONNECTED --> ERROR: 404 SESSION_NOT_FOUND (hết hạn 2 phút) · 409 MISMATCH · 5xx thẻ · 401/403
+  CONNECTED --> REMOVING: Rút thẻ → DELETE .../{id}
+  REMOVING --> REMOVED: 204 / 404 / mạng (cảnh báo)
+  ERROR --> CONNECTING: Thử lại
+  ERROR --> EMPTY: Chọn đầu đọc
+  REMOVED --> CONNECTING: Cắm thẻ lại
+```
+
+- `ReaderDeviceViewModel` (Activity-scoped) → `CardSessionLifecycle` → `RemoteCardSessionRepository`. Một phiên + một request tại một thời điểm; không polling/retry tự động.
+- CONNECTED: khối "JAVA CARD · GET_STATUS" (CardUID, Applet State, PIN tries, PUK tries) + "BACKEND · MYSQL" (cardId, studentId, readAt, phiên, đầu đọc, hạn idle) + khung khóa: dữ liệu bảo vệ chỉ sau VERIFY_PIN (Backend chưa có → không có nút PIN). Không có nút Mượn/Trả/Nạp/Phát hành (các luồng đó còn mock).
+- Đăng xuất: `device().reset()` gửi DELETE **trước** khi xóa credentials. 401 toàn cục: bỏ phiên cục bộ. Huỷ Activity: DELETE best-effort.
+- Banner "CHẾ ĐỘ MÔ PHỎNG" ẩn ở `reader` khi Remote.
+
+### 4.1 CURRENT — Chế độ Demo (mock — `ReaderFragment` + `ReaderDeviceViewModel`)
 
 ```mermaid
 stateDiagram-v2
@@ -165,7 +188,7 @@ sequenceDiagram
   A->>BE: DELETE /card-sessions/{id}
 ```
 
-**Khoảng cách:** CURRENT không có `sessionId`, dùng pinToken; `/borrowed`, `/history`, `/balance` phụ thuộc INS 44/46/54 chưa có.
+**Khoảng cách:** Remote (M1) đã có `sessionId` + GET_STATUS; body mở phiên theo Backend `{readerName?, cardId?}` (không phải `{cardId, readerKey}`). Còn thiếu: verify-pin, profile (Backend chưa có); `/borrowed`, `/history`, `/balance` phụ thuộc INS 44/46/54 chưa có. Demo vẫn dùng pinToken mock.
 
 ## 5. Borrow / Return Flow
 
@@ -226,7 +249,7 @@ CURRENT khác TARGET: mở khóa tách bước verify PUK (Applet không có l�
 | F07 Admin Login → Dashboard | Admin | splash | login → adminHome | tên đăng nhập, mật khẩu | như F01 | `GET /api/v1/auth/me` | có | Dashboard (dữ liệu KPI còn mock + banner mô phỏng) | như F01 | — | IMPLEMENTED — UNVERIFIED REAL BACKEND (login) | `LoginFragment`, `AdminHomeFragment` |
 | F08 Student Management | Admin | adminMore/adminHome | patrons → patronDetail / patronForm | Remote: MSSV (4–12 chữ/số), họ tên, ngày sinh dd/MM/yyyy, lớp/khoa, avatar URL | client validate theo ràng buộc Backend; hiển thị `fieldErrors` | `GET/POST /api/v1/students`, `GET/PATCH /api/v1/students/{id}` | StateView + busy | snackbar "Đã lưu", về danh sách (tải lại) | 400 fieldErrors, 409 MSSV trùng, 404, 403, NETWORK | back | IMPLEMENTED — UNVERIFIED REAL BACKEND | `Patron*Fragment`, `PatronViewModel`, `RemoteStudentRepository` |
 | F09 Book Management | Admin | adminMore/adminHome | books → adminBookDetail → bookForm / copies | thông tin sách, số bản, kệ, trạng thái bản sao | form | `/books`, `/book-copies` | StateView | toast "Đã lưu" | lỗi validate | back | MOCK (Remote sẵn) | `ui/admin/book/*`, `BookViewModel` |
-| F10 Card Reader → Insert | Admin | tab Đầu đọc | reader (state machine) | chọn thẻ ảo | — | `POST /card-sessions`, `GET .../status` | animation CONNECTING | GET_STATUS + MySQL | `NO_RESPONSE` → Thử lại | rút thẻ | MOCK | `ReaderFragment`, `ReaderDeviceViewModel` |
+| F10 Card Reader → Insert | Admin | tab Đầu đọc | reader | Remote: chọn Virtual Reader · Demo: chọn thẻ ảo | — | `GET /virtual-readers`, `POST /card-sessions`, `GET .../status`, `DELETE` | animation CONNECTING | GET_STATUS + cardId/studentId | BUSY, NOT_PRESENT, READER_NOT_FOUND, UNAVAILABLE, SESSION_NOT_FOUND, MISMATCH, 5xx, mạng | rút thẻ (DELETE) | **IMPLEMENTED — UNVERIFIED REAL BACKEND** (Remote) / MOCK (Demo) | `ReaderFragment`, `ReaderDeviceViewModel` |
 | F11 Issue Card | Admin | adminHome/adminMore/reader/patronDetail/cardDetail | issueCard 6 bước | SV, thẻ trắng, thời hạn, PIN×2, (PUK tự sinh), ảnh | PIN 4–6, khớp; PUK 8 | `/cards/issue` | busyOverlay | biên lai | thẻ đã phát hành, SV đã có thẻ, UNKNOWN | lùi bước | MOCK | `IssueCardFragment`, `CardViewModel` |
 | F12 Verify PIN → Read Profile | Admin | reader / cardDetail | reader → PinSheet → secured; cardDetail → PinSheet | PIN | 4–6 số | `verify-pin`, `GET .../profile` | spinner "CardGateway đang đọc…" | khối dữ liệu bảo vệ | sai/khóa PIN, AUTH_REQUIRED, NO_RESPONSE | đóng sheet | MOCK | `ReaderFragment`, `CardDetailFragment`, `PinSheet` |
 | F13 Edit Card Profile / Photo | Admin | cardDetail | cardEdit(profile\|photo) → PinSheet → lưu | họ tên/khoa/khóa; ảnh JPG/PNG ≤ 2MB | tên ≥ 2 ký tự; ảnh ≤ 3.072 B sau nén | `PATCH .../profile`, `PUT .../photo` | spinner nén, step rows | toast | sai định dạng/quá 2MB/không nén được, sai PIN, UNKNOWN | back | MOCK (nén: IMPLEMENTED—UNVERIFIED) | `CardEditFragment`, `PhotoCompressor`, `PhotoViewModel` |
@@ -246,7 +269,12 @@ CURRENT khác TARGET: mở khóa tách bước verify PUK (Applet không có l�
 - **Mới:** banner "CHẾ ĐỘ MÔ PHỎNG" (`activity_main.sim_banner`) trên mọi màn khi đăng nhập Remote, trừ `splash, login, patrons, patronDetail, patronForm, studentProfile, adminProfile, settings`.
 - `patronDetail` (Remote): không còn lối vào cardDetail/issueCard/loanDetail từ hồ sơ (thay bằng ghi chú "chưa tích hợp").
 
+## 7c. Thay đổi điều hướng M1
+
+- Không thêm/xóa destination. `reader` ở Remote không còn lối sang issueCard/borrow/returnBook/finance/cardDetail/puk/recon (các luồng mock không ghép với thẻ thật).
+- `reader` thêm vào danh sách màn ẩn banner mô phỏng khi `smartlib.remoteCardSession=true`.
+
 ## 8. Flow còn thiếu / chưa hoàn chỉnh
 
 - **NOT FOUND:** F06 Student Change PIN; quản lý tài khoản users (A04); xem ảnh từ thẻ (C05); màn Thông báo sinh viên.
-- **Chưa hoàn chỉnh (so với TARGET):** mọi flow dừng ở `MockBackend`; Reader thiếu `sessionId`; Issue chưa nén ảnh, PUK sinh ở client; Unblock 2 bước; Renew endpoint chưa chốt; không có idempotencyKey; không xử lý 401/403.
+- **Chưa hoàn chỉnh (so với TARGET):** mọi flow trừ Auth/Students/Reader GET_STATUS dừng ở `MockBackend`; Issue chưa nén ảnh, PUK sinh ở client; Unblock 2 bước; Renew endpoint chưa chốt; không có idempotencyKey; không xử lý 401/403.

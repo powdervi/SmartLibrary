@@ -105,7 +105,7 @@ Phân quyền màn hình: đối số `access` (`PUBLIC|ANY|ADMIN|USER`) trên m
 
 - **Ngôn ngữ/UI:** Java 11 + XML Views + ViewBinding. Không Kotlin/Compose.
 - **Mẫu:** Single Activity (`MainActivity`) + Navigation Component, **MVVM** (Fragment → ViewModel/LiveData → Repository interface).
-- **Data:** `RepositoryProvider` (service locator) chọn Mock/Remote **theo module**: Auth (`REMOTE_AUTH`) và Sinh viên (`REMOTE_STUDENTS`) dùng REST thật (mặc định bật ở debug); Book có `RemoteBookRepository` (tắt, `USE_MOCK=true`, Backend chưa có API sách); Card/Loan/Wallet/Transaction/Recon luôn Mock. `RepositoryProvider.demoReaders()` giữ bộ bạn đọc mock cho luồng Phát hành thẻ (mô phỏng). Màn hình còn dùng mock hiển thị banner **"CHẾ ĐỘ MÔ PHỎNG"** (`MainActivity.REAL_DATA`).
+- **Data:** `RepositoryProvider` (service locator) chọn Mock/Remote **theo module**: Auth (`REMOTE_AUTH`), Sinh viên (`REMOTE_STUDENTS`) và Đầu đọc ảo/Card Session (`REMOTE_CARD_SESSION`, M1: `CardSessionRepository` + `CardSessionLifecycle`) dùng REST thật (mặc định bật ở debug); Book có `RemoteBookRepository` (tắt, `USE_MOCK=true`, Backend chưa có API sách); Card/Loan/Wallet/Transaction/Recon luôn Mock. `RepositoryProvider.demoReaders()` giữ bộ bạn đọc mock cho luồng Phát hành thẻ (mô phỏng). Màn hình còn dùng mock hiển thị banner **"CHẾ ĐỘ MÔ PHỎNG"** (`MainActivity.REAL_DATA`).
 - **Mock layer ("Chế độ Demo"):** `demo/MockBackend` (luật nghiệp vụ, PIN/PUK, token PIN 1 lần TTL 2 phút, counter, đối soát) + `demo/DemoDataStore` (HashMap trong RAM) + `DemoSeeder` + `repository/mock/*` (độ trễ giả qua `MockExecutor`).
 - **Networking:** Retrofit 2.11 + Gson + OkHttp 3.14.9; `ApiClient` (timeout, `BasicAuthInterceptor`, không logging), `ApiConfig` (cờ module + `BuildConfig.API_BASE_URL`), `ApiEnvelope<T>{data,page,error}` khớp Backend, `repository/remote/RemoteCalls` (parse error body/fieldErrors → `Result{code,httpStatus,fieldErrors}`), `ApiService` (18 endpoint; 6 Auth/Student đã đối chiếu Backend). Network Security: cleartext chỉ debug + host local.
 
@@ -177,7 +177,7 @@ Fragment ─▶ ViewModel ─▶ RepositoryProvider ─┬─▶ RemoteAuthRepos
 | Java | source/target 11; build bằng JBR của Android Studio (`C:/Program Files/Android/Android Studio/jbr`) |
 | Thư viện | appcompat 1.7.1, material 1.14.0, activity 1.13.0, constraintlayout 2.2.1, navigation 2.8.4, lifecycle 2.8.6, recyclerview 1.3.2, glide 4.16.0, retrofit 2.11.0 + converter-gson; test: junit 4.13.2, okhttp mockwebserver 3.14.9 |
 | Lệnh build | `JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew assembleDebug testDebugUnitTest` |
-| Chế độ dữ liệu | Gradle property `smartlib.remoteAuth` / `smartlib.remoteStudents` (mặc định `true`) → `BuildConfig.REMOTE_*`; `ApiConfig.USE_MOCK = true` cho module còn lại. Chế độ Demo hoàn toàn: `./gradlew -Psmartlib.remoteAuth=false assembleDebug` |
+| Chế độ dữ liệu | Gradle property `smartlib.remoteAuth` / `smartlib.remoteStudents` / `smartlib.remoteCardSession` (mặc định `true`) → `BuildConfig.REMOTE_*`; `ApiConfig.USE_MOCK = true` cho module còn lại. Chế độ Demo hoàn toàn: `./gradlew -Psmartlib.remoteAuth=false assembleDebug` |
 | Backend dev | `http://10.0.2.2:8080/` (ghi đè `-Psmartlib.debugApiUrl=...`); cleartext chỉ ở bản debug cho `10.0.2.2/localhost/127.0.0.1`. Release: `-Psmartlib.releaseApiUrl=https://...` (bắt buộc HTTPS) |
 | Backend source | `C:\Users\Acer\IdeaProjects\SmartLibrary` (Spring Boot, chỉ đọc để đối chiếu; không sửa) |
 

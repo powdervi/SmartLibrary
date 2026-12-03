@@ -1,7 +1,7 @@
 # ANDROID IMPLEMENTATION STATUS — SMART LIBRARY
 
 > **Checklist tiến độ dài hạn.** Agent/developer **bắt buộc cập nhật file này sau mỗi lần code** (cột Status, Tested, Notes và nhật ký ở cuối).
-> **Baseline:** 02/12/2026 · commit `b102336` + thay đổi chưa commit (đợt đồng bộ Claude Design: Reader gated‑PIN, Renew bằng PUK, nén ảnh ≤ 3.072 B).
+> **Baseline:** 02/12/2026 · commit `b102336`. **Cập nhật M1 (03/12/2026):** nhánh `feature/m1-android-backend-integration` — commit `c1df9ea` (UI sync), `195c57d` (Phase 1), `8dc55e5` (docs) + Card Session (M1, xem [`handoffs/M1_ANDROID_RESULT.md`](handoffs/M1_ANDROID_RESULT.md)).
 > **Bằng chứng chi tiết:** [`ANDROID_INITIAL_AUDIT.md`](ANDROID_INITIAL_AUDIT.md) · API: [`ANDROID_API_INVENTORY.md`](ANDROID_API_INVENTORY.md) · Luồng: [`ANDROID_SCREEN_FLOW_MAP.md`](ANDROID_SCREEN_FLOW_MAP.md)
 
 ## Chú giải
@@ -23,7 +23,7 @@
 
 **Cột UI / Logic / API / Tested:** `[x]` = có bằng chứng · `[~]` = một phần / chỉ mock · `[ ]` = chưa có.
 - *Logic* = logic nghiệp vụ phía app (ViewModel + repository mock). Đánh `[~]` vì logic thật thuộc Backend/Applet.
-- *API* = gọi REST thật. Từ Phase 1 (03/12/2026): **Auth + Sinh viên** gọi REST thật khi `smartlib.remoteAuth/remoteStudents=true` (mặc định debug). Các module khác vẫn mock (`USE_MOCK=true`).
+- *API* = gọi REST thật. Từ Phase 1 (03/12/2026): **Auth + Sinh viên** gọi REST thật khi `smartlib.remoteAuth/remoteStudents=true` (mặc định debug). Từ M1: **Đầu đọc ảo (Card Session, GET_STATUS)** khi `smartlib.remoteCardSession=true` (mặc định). Các module khác vẫn mock (`USE_MOCK=true`).
 - *Tested* = có test tự động hoặc bằng chứng chạy được ghi lại. `[~]` ở Auth/Sinh viên = Mock HTTP test (MockWebServer), chưa phải Backend thật. **Chưa có test UI/instrumented, chưa có bằng chứng chạy emulator.**
 
 **Priority:** P0 = bắt buộc cho luồng demo chính end-to-end · P1 = bắt buộc để hoàn chỉnh đồ án · P2 = mở rộng.
@@ -38,13 +38,13 @@
 |---|---:|---:|---:|---:|---:|---:|
 | Student (U01–U10 + phụ) | 13 | 8 | 0 | 2 | 2 | 1 |
 | Admin A (tài khoản/độc giả) | 4 | 0 | 0 | 0 | 3 | 1 |
-| Admin B (Smart Card) | 8 | 7 | 1 | 0 | 0 | 0 |
+| Admin B (Smart Card) | 8 | 6 | 0 | 0 | 2 | 0 |
 | Admin C (hồ sơ/ảnh) | 5 | 3 | 1 | 0 | 0 | 1 |
 | Admin D (sách) | 5 | 5 | 0 | 0 | 0 | 0 |
 | Admin E (E01–E02) | 2 | 2 | 0 | 0 | 0 | 0 |
 | Admin F (ví) | 5 | 5 | 0 | 0 | 0 | 0 |
 | Admin G (nhật ký/đối soát) | 5 | 4 | 1 | 0 | 0 | 0 |
-| Hạ tầng (S01–S08) | 8 | 1 | 2 | 0 | 4 | 1 |
+| Hạ tầng (S01–S08) | 8 | 1 | 2 | 0 | 5 | 0 |
 
 ---
 
@@ -81,9 +81,9 @@
 
 | ID | Feature | Screen | UI | Logic | API | Tested | Status | Priority | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| B01 | Chọn thẻ ảo (insert) | `ui/admin/card/ReaderFragment`, `ui/components/CardPicker`, `viewmodel/ReaderDeviceViewModel.insert` | [x] | [~] | [ ] | [ ] | MOCK | P0 | State machine 8 trạng thái chỉ ở client; chưa có `card-sessions` |
+| B01 | Chọn Virtual Reader, Insert/Eject (Card Session) | `ui/admin/card/ReaderFragment` (`readerPicker`, `remotePanel`), `viewmodel/ReaderDeviceViewModel` (`loadReaders/openSession/eject/reset`), `viewmodel/CardSessionLifecycle`, `repository/remote/RemoteCardSessionRepository` | [x] | [x] | [x] | [~] | **IMPLEMENTED — UNVERIFIED REAL BACKEND** | P0 | M1: `GET /virtual-readers`, Insert = `POST /card-sessions {readerName}` (lưu `sessionId`), Eject = `DELETE` (204). Một phiên/một request tại một thời điểm; rút thẻ khi POST đang chạy → DELETE phiên trả về muộn; đăng xuất → DELETE trước khi xóa credentials; huỷ Activity → DELETE best-effort; 401 toàn cục → bỏ phiên cục bộ. Lỗi BUSY/NOT_PRESENT/READER_NOT_FOUND/UNAVAILABLE/SESSION_NOT_FOUND/MISMATCH/5xx/mạng có thông điệp riêng. Tested: MockWebServer 17 + lifecycle 17. **Chưa chạy Backend thật/emulator** (Backend không khởi động được: MySQL từ chối đăng nhập). Demo Mode giữ đầu đọc mock (`CardPicker`) |
 | B02 | Phát hành thẻ | `IssueCardFragment` (6 bước) | [x] | [~] | [ ] | [ ] | MOCK | P0 | PUK sinh trên Android (`genPuk`); ảnh chưa nén; DTO lệch spec (CC-17). Applet ISSUE_CARD có handler |
-| B03 | Đọc trạng thái thẻ (GET_STATUS) | `ReaderFragment.status()` | [x] | [~] | [ ] | [ ] | PARTIAL | P0 | UI chỉ hiện 4 trường + tên/MSSV (đúng rule) nhưng dữ liệu nhận về là `SmartCard` đầy đủ (CC-07) |
+| B03 | Đọc trạng thái thẻ (GET_STATUS) | `ReaderFragment.remoteStatus()` (Remote) · `status()` (Demo) | [x] | [x] | [x] | [~] | **IMPLEMENTED — UNVERIFIED REAL BACKEND** | P0 | Remote: `ChipStatusResponse` → CardUID, Applet State (BLANK/ACTIVE/PIN_BLOCKED/DESTROYED), PIN tries, PUK tries + cardId/studentId MySQL, readAt, idleExpiresAt. "Đọc lại trạng thái" = `GET /card-sessions/{id}/status` do người dùng bấm (không polling). Không hiển thị dữ liệu bảo vệ; không có nút PIN (VERIFY_PIN chưa có trên Backend). Demo vẫn dùng `SmartCard` mock (CC-07 chỉ còn ở Demo) |
 | B04 | VERIFY_PIN | `ui/components/PinSheet`, `PinPadView`, bước PIN trong wizard | [x] | [~] | [ ] | [~] | MOCK | P0 | Đếm 3 lần, khóa; token 1 lần TTL 2' (mô hình khác spec, CC-05). Unit test `pinRules` |
 | B05 | UNBLOCK bằng PUK | `PukFragment` | [x] | [~] | [ ] | [ ] | MOCK | P1 | 2 bước verifyPuk + unblock (CC-12) |
 | B06 | RENEW_CARD bằng PUK | `RenewFragment` | [x] | [~] | [ ] | [ ] | MOCK | P1 | PUK 8 số + hạn mới, không PIN. **BLOCKED** ở hệ thống: Applet chưa có INS 34; endpoint chưa chốt (CC-11). Chưa chạy emulator |
@@ -147,9 +147,9 @@
 | S03 | Retrofit/API layer | `network/*`, `repository/remote/*` | n/a | [x] | [~] | [x] | PARTIAL | P0 | Envelope mới `{data,page,error}`; `RemoteCalls` parse error body + fieldErrors; Auth + Student Remote; Book Remote còn path cũ (Backend chưa có); 5 module khác chưa có Remote |
 | S04 | Error/loading/empty states | `StateView`, `ListScreen`, `view_processing.xml`, `WizardFragment.busyOverlay` | [x] | [x] | [x] | [~] | IMPLEMENTED — UNVERIFIED | P0 | Lỗi HTTP 400/401/403/404/409/422/5xx + mạng → thông điệp tiếng Việt theo `error.code` (test MockWebServer); UI chưa kiểm tra emulator |
 | S05 | Xử lý giao dịch UNKNOWN | `WizardFragment.done`, Recon*, `MockBackend.commit` | [x] | [~] | [ ] | [ ] | MOCK | P0 | Bật qua Settings; cần idempotencyKey (CC-19) |
-| S06 | Card-session phía Backend | — | [ ] | [ ] | [ ] | [ ] | NOT FOUND | P0 | **BLOCKED** OD-01/OD-04 |
+| S06 | Card Session client (vòng đời phiên) | `viewmodel/CardSessionLifecycle`, `repository/CardSessionRepository`, cờ `smartlib.remoteCardSession` | n/a | [x] | [x] | [x] | **IMPLEMENTED — UNVERIFIED REAL BACKEND** | P0 | Backend đã có 4 endpoint (đã chạy JCIDE thật theo tài liệu Backend). Android: unit test vòng đời 17 + MockWebServer 17. OD-01 (nhiều thẻ ảo) vẫn mở |
 | S07 | Chế độ Demo (mock, reset, mạng nhanh, mất phản hồi) | `ui/common/SettingsFragment`, `demo/*` | [x] | [x] | n/a | [ ] | MOCK (công cụ) | P2 | Giữ lại sau cờ `USE_MOCK` |
-| S08 | Unit/UI tests | `app/src/test/...` | n/a | n/a | n/a | [~] | PARTIAL | P1 | 39 unit test: LibraryRules 6, RemoteAuth 12, RemoteStudent 15, BasicAuthInterceptor 4, Fmt 2 (Mock HTTP). Chưa có test ViewModel/UI/instrumented/Backend thật |
+| S08 | Unit/UI tests | `app/src/test/...` | n/a | n/a | n/a | [~] | PARTIAL | P1 | 73 unit test: LibraryRules 6, RemoteAuth 12, RemoteStudent 15, RemoteCardSession 17, CardSessionLifecycle 17, BasicAuthInterceptor 4, Fmt 2. Chưa có UI/instrumented/Backend thật |
 
 ---
 
@@ -162,7 +162,7 @@
 - **U04/U06–U09 Student views** — Đã làm: UI + mock. Tiếp theo: endpoint `/me/*`, hiển thị `lastSyncedAt`. Backend: loans/wallet/transactions. Files: `ui/student/*`, `ui/common/*`, `viewmodel/StudentViewModel`.
 - **U10 Đổi PIN SV** — Chưa có. Tiếp theo: chờ quyết định luồng (SV đứng tại quầy dùng card-session của admin, hay SV tự tạo session). Applet: CHANGE_PIN có handler. Blocker: OD card-session/ownership.
 - **A04 Trạng thái tài khoản** — Chưa có. Tiếp theo: màn danh sách users + khóa/mở. Backend: `/users`.
-- **B01/B03 Reader** — Đã làm: state machine, UI GET_STATUS + MySQL, gated‑PIN. Tiếp theo: `sessionId`, `CardStatusResponse`, xử lý lỗi Simulator (503/504), trạng thái DESTROYED. Backend: `card-sessions`. Applet: GET_STATUS (cần sửa destroyed C-02). Blocker: OD-01. Files: `ui/admin/card/ReaderFragment`, `viewmodel/ReaderDeviceViewModel`, `res/layout/fragment_reader.xml`, `res/xml/scene_reader.xml`.
+- **B01/B03 Reader** — Đã làm (M1): Card Session REST (virtual-readers, POST/GET status/DELETE), `sessionId`, `ChipStatusResponse`, lỗi 404/409/503/504/502/mạng, vòng đời phiên. Demo giữ state machine mock. Tiếp theo: chạy với Backend thật + JCIDE trên emulator; dùng `cardId` khi mở phiên từ màn chi tiết thẻ; VERIFY_PIN/GET_INFO (chờ Backend). Applet: GET_STATUS (cần sửa destroyed C-02). Blocker: Backend chưa chạy được trên máy dev (thiếu DB credentials); OD-01. Files: `ui/admin/card/ReaderFragment`, `viewmodel/ReaderDeviceViewModel`, `res/layout/fragment_reader.xml`, `res/xml/scene_reader.xml`.
 - **B02/C01 Issue** — Đã làm: wizard 6 bước mock. Tiếp theo: DTO spec, idempotencyKey, ảnh qua `PhotoCompressor`, chốt nguồn PUK/CardID. Backend: `/cards/issue`. Applet: ISSUE_CARD (có). Blocker: OD-07. Files: `ui/admin/card/IssueCardFragment`.
 - **B04 VERIFY_PIN** — Đã làm: PinSheet/PinPad, đếm lượt. Tiếp theo: bỏ pinToken, gọi `verify-pin` theo session, map `63Cx/6983/6982`. Files: `ui/components/PinSheet`, `PinPadView`, `viewmodel/CardViewModel`.
 - **B05 Unblock** — Tiếp theo: gộp 1 bước (CC-12). Applet: UNBLOCK (có). Files: `PukFragment`.
@@ -184,3 +184,4 @@
 |---|---|---|---|
 | 02/12/2026 | Android Agent (onboarding) | Tạo checklist baseline từ audit; không sửa source | assemble + unit test: pass (UP-TO-DATE, 6/6); lint: không hoàn thành (thiếu RAM) |
 | 03/12/2026 | Android Agent (Phase 1) | Tích hợp REST Auth (HTTP Basic `/auth/me`) + Student (`/students`, `/students/me`); envelope `{data,page,error}`; banner mô phỏng; 33 test MockWebServer. Xem `ANDROID_PHASE1_IMPLEMENTATION_REPORT.md` | compileDebug ✅, assembleDebug ✅ (remote & `-Psmartlib.remoteAuth=false`), testDebugUnitTest 39/39 ✅; lint không chạy; Backend thật: không chạy được (localhost:8080 không phản hồi); emulator: offline |
+| 03/12/2026 | Android Agent (M1) | Tạo nhánh `feature/m1-android-backend-integration`, 3 commit bảo toàn code. Card Session REST: `RemoteCardSessionRepository`, `CardSessionLifecycle`, Reader Remote UI (chọn reader, Insert/Eject, GET_STATUS); cờ `smartlib.remoteCardSession`; banner ẩn ở `reader` khi Remote. Xem `handoffs/M1_ANDROID_RESULT.md` | assembleDebug ✅; `-Psmartlib.remoteAuth=false` compile ✅; testDebugUnitTest **73/73** ✅; Backend thật: **không khởi động được** (MySQL 1045 Access denied — thiếu `DB_PASSWORD`); emulator: offline, không chạy UI test; lint: không chạy |

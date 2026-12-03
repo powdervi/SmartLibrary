@@ -48,6 +48,10 @@
 | Student | GET | `api/v1/students/{id}` | — | `StudentResponse` | PatronDetailFragment, PatronFormFragment | Basic ADMIN | **CODED** — `get` | **Source** |
 | Student | POST | `api/v1/students` | `CreateStudentRequest{studentCode,fullName,dateOfBirth?,classDepartment?,avatarUrl?}` | `StudentResponse` (201) | PatronFormFragment | Basic ADMIN | **CODED** — `create` | **Source** |
 | Student | PATCH | `api/v1/students/{id}` | `UpdateStudentRequest{fullName?,dateOfBirth?,classDepartment?,avatarUrl?}` (null = giữ nguyên) | `StudentResponse` | PatronFormFragment | Basic ADMIN | **CODED** — `update` | **Source** |
+| Card session | GET | `api/v1/virtual-readers` | — | `List<VirtualReaderResponse{name,cardPresent,configured}>` | ReaderFragment (chọn đầu đọc) | Basic ADMIN | **CODED (M1)** — `RemoteCardSessionRepository.readers` | **Source + REST_API_CONTRACT_CURRENT §5** |
+| Card session | POST | `api/v1/card-sessions` | `OpenCardSessionRequest{readerName?, cardId?}` (Android gửi `readerName`; chưa dùng `cardId`) | `CardSessionResponse{sessionId,readerName,connectionStatus,idleExpiresAt,status}` (201) | ReaderFragment (Insert) | Basic ADMIN | **CODED (M1)** — `open` | **Source + Contract** |
+| Card session | GET | `api/v1/card-sessions/{sessionId}/status` | — | `ChipStatusResponse{cardUid,appletState,pinTriesLeft,pukTriesLeft,readAt,cardId,studentId}` | ReaderFragment (Đọc lại trạng thái) | Basic ADMIN (chỉ người mở) | **CODED (M1)** — `status` | **Source + Contract** |
+| Card session | DELETE | `api/v1/card-sessions/{sessionId}` | header Authorization chụp lúc gọi | 204 không body | ReaderFragment (Eject), logout, huỷ Activity | Basic ADMIN (chỉ người mở) | **CODED (M1)** — `close` (401 ở đây không làm hết phiên đăng nhập) | **Source + Contract** |
 | Book | GET | `api/books?q=&category=` | — | `ApiEnvelope<List<Book>>` | ExploreFragment, BookListFragment | Không | **CODED (Retrofit)** khi `USE_MOCK=false` · CONFLICT path (`/api/v1/books`) | No |
 | Book | GET | `api/books/{id}` | — | `ApiEnvelope<Book>` | BookDetailFragment, AdminBookDetailFragment | Không | **CODED** · CONFLICT path; `{id}` String vs PK số | No |
 | Book | POST | `api/books` | `BookRequest{book,initialCopies}` | `ApiEnvelope<Book>` | BookFormFragment | Không | **CODED** · CONFLICT path/DTO (`initialCopies` không có trong spec) | No |
@@ -61,11 +65,13 @@
 | Wallet | POST | `api/wallet/top-up` | `MoneyRequest{cardId,amount,pinToken}` | `ApiEnvelope<LibraryTransaction>` | FinanceFragment | Không | **DECLARED ONLY** · CONFLICT (spec: `POST /wallet/topups`) | No |
 | Wallet | POST | `api/wallet/pay-fine` | `MoneyRequest` | `ApiEnvelope<LibraryTransaction>` | FinanceFragment | Không | **DECLARED ONLY** · CONFLICT (spec: `POST /wallet/fine-payments`) | No |
 
-**Tổng (Phase 1):** 18 endpoint khai báo · 6 Auth/Student được gọi khi REMOTE_* bật (đối chiếu source Backend) · 7 Book/Copy chỉ gọi khi `USE_MOCK=false` (Backend chưa có) · 5 chỉ khai báo · **0 đã gọi thử Backend đang chạy**.
+**Tổng (M1, 03/12/2026):** 22 endpoint khai báo · **10** đã đối chiếu source/Contract Backend và được gọi khi cờ REMOTE_* bật (6 Auth/Student + 4 Card Session) · 7 Book/Copy chỉ gọi khi `USE_MOCK=false` (Backend chưa có) · 5 chỉ khai báo · **0 đã gọi thử Backend đang chạy** (Backend không khởi động được trên máy dev — MySQL từ chối đăng nhập).
+
+> Nguồn hợp đồng chính thức hiện tại: `C:UsersAcerIdeaProjectsSmartLibrarydocscontractsREST_API_CONTRACT_CURRENT.md` (Backend, 03/12/2026).
 
 ### 2.1 Endpoint Backend đã có nhưng Android chưa dùng (đọc từ source Backend)
 
-> Prompt Phase 1 ghi "13 REST API"; source Backend hiện có **16** mapping (có thể do bổ sung sau báo cáo). Cần Backend xác nhận danh sách chính thức.
+> Backend có **16** endpoint (REST_API_CONTRACT_CURRENT). Android đã code 10; còn 6 dưới đây.
 
 | Endpoint | Quyền | Ghi chú |
 |---|---|---|
@@ -75,8 +81,6 @@
 | `GET /api/v1/cards/{id}` | ADMIN, STUDENT (chủ thẻ) | Metadata thẻ |
 | `GET /api/v1/students/{studentId}/cards` | ADMIN, STUDENT (chủ) | Thẻ của SV (kể cả lịch sử) |
 | `GET /api/v1/cards/{id}/operations` | ADMIN, STUDENT (chủ) | Lịch sử thao tác thẻ |
-| `GET /api/v1/virtual-readers` | ADMIN | Cần Simulator |
-| `POST /api/v1/card-sessions`, `GET .../{sessionId}/status`, `DELETE .../{sessionId}` | ADMIN | Cần Simulator — ngoài phạm vi Phase 1 |
 
 ---
 
@@ -93,8 +97,8 @@
 | Card | `CardRepository.list` | `GET /cards` | CardListFragment, CardPicker | ADMIN | MOCK → PLANNED | No |
 | Card | `CardRepository.get` | `GET /cards/{cardId}` | CardDetailFragment, wizards | ADMIN/owner | MOCK → PLANNED | No |
 | Card | `CardRepository.ofReader` | `GET /students/{id}/cards` · SV: PROPOSED `GET /students/me/card(s)` | MyCardFragment, StudentHome | ADMIN / STUDENT | MOCK → PLANNED/PROPOSED | No |
-| Card session | `CardRepository.readInserted` | `POST /card-sessions` + `GET /card-sessions/{id}/status` | ReaderFragment (`ReaderDeviceViewModel.insert`) | ADMIN | MOCK · CONFLICT (trả `SmartCard` đầy đủ thay vì 4 trường) | No |
-| Card session | `ReaderDeviceViewModel.eject` (cục bộ) | `DELETE /card-sessions/{id}` | ReaderFragment | ADMIN | MOCK (chỉ client) → PLANNED | No |
+| Card session | `CardRepository.readInserted` | `POST /card-sessions` + `GET /card-sessions/{id}/status` | ReaderFragment (`ReaderDeviceViewModel.insert`) | ADMIN | Remote: **CODED (M1)** qua `CardSessionRepository`; `readInserted` chỉ còn ở Chế độ Demo | No (chưa chạy Backend) |
+| Card session | `ReaderDeviceViewModel.eject` | `DELETE /card-sessions/{id}` | ReaderFragment | ADMIN | Remote: **CODED (M1)**; Demo: cục bộ | No (chưa chạy Backend) |
 | Card session | `CardRepository.verifyPin` | `POST /card-sessions/{id}/verify-pin` | PinSheet, 6 wizard | ADMIN | MOCK · CONFLICT (pinToken vs session) | No |
 | Card session | `CardRepository.readProtected` | `GET /card-sessions/{id}/profile` + `/borrowed` + `/history` + `/balance` | ReaderFragment, CardDetailFragment | ADMIN | MOCK · CONFLICT (1 lời gọi gộp vs 4 endpoint; 3 lệnh Applet chưa có) | No |
 | Card | `CardRepository.issue` | `POST /cards/issue` | IssueCardFragment | ADMIN | MOCK · CONFLICT DTO (thiếu sessionId, cardUid, policy, idempotencyKey, expiresOn) | No |
@@ -107,7 +111,7 @@
 | Card session | `CardRepository.updatePhoto` | `PUT /card-sessions/{id}/photo` | CardEditFragment (photo) | ADMIN | MOCK · CONFLICT (Android chỉ gửi URI cục bộ + số byte, không gửi JPEG) | No |
 | Card session | — | `GET /card-sessions/{id}/photo` | **Không có** (C05) | ADMIN/owner | NOT FOUND | No |
 | Card | — | `GET /cards/{cardId}/operations` | Không có màn riêng | ADMIN | NOT FOUND | No |
-| Card | — | `GET /virtual-readers` | Không có | ADMIN | NOT FOUND | No |
+| Card | — | `GET /virtual-readers` | ReaderFragment | ADMIN | **CODED (M1)** | No (chưa chạy Backend) |
 | Book | `BookRepository.*` | `GET/POST /books`, `PATCH /books/{id}`, `GET /book-copies`, `POST /books/{id}/copies`, `PATCH /book-copies/{id}` | Book*, CopyList | AUTH/ADMIN | CODED (Retrofit, path cũ) + MOCK | No |
 | Loan | `LoanRepository.activeLoans` | `GET /loans` | ActiveLoansFragment | ADMIN | MOCK → PLANNED | No |
 | Loan | `LoanRepository.loansOfReader` | `GET /students/me/loans` (SV) | MyLoans, LoanHistory, StudentHome | STUDENT | MOCK → PLANNED | No |
@@ -155,8 +159,8 @@
 | CC-03 | Role | client chọn; enum `USER` | server trả; enum `STUDENT` | ✅ **Đã xử lý (Phase 1)** — `Role.fromBackend`; chọn vai trò chỉ còn ở Chế độ Demo |
 | CC-04 | Envelope | `{success,data,code,message}` | Backend thật: `{data, page?}` / `{error:{code,message,requestId,fieldErrors?}}` + HTTP status thật | ✅ **Đã xử lý (Phase 1)** — `ApiEnvelope` + `RemoteCalls` |
 | CC-05 | Xác thực PIN | `cards/{id}/verify-pin` → pinToken dùng 1 lần | `card-sessions/{sessionId}/verify-pin` → `{verified}`; phiên PIN nằm trên Applet | Chuyển sang mô hình card-session; bỏ pinToken khỏi DTO |
-| CC-06 | Phiên đầu đọc | chỉ ở client (`ReaderDeviceViewModel`) | `POST/GET/DELETE /card-sessions` | Thêm `sessionId` vào state Reader và mọi lệnh thẻ |
-| CC-07 | GET_STATUS | nhận `SmartCard` đầy đủ | `{cardUid, appletState, pinTriesLeft, pukTriesLeft, readAt}` + tên/MSSV từ DB | DTO `CardStatusResponse` riêng |
+| CC-06 | Phiên đầu đọc | **Đã xử lý ở Remote (M1)**: `CardSessionLifecycle` giữ `sessionId`; Demo vẫn client-only | `POST/GET/DELETE /card-sessions`; body `{readerName?, cardId?}` (Spec ghi `{cardId, readerKey}`) | Theo Backend. Còn lại: các lệnh thẻ sau (verify-pin, profile…) phải dùng `sessionId` |
+| CC-07 | GET_STATUS | **Đã xử lý ở Remote (M1)**: `ChipStatusResponse` → `model/ChipStatus`; Demo vẫn `SmartCard` | `{cardUid, appletState, pinTriesLeft, pukTriesLeft, readAt, cardId, studentId}` (cardId/studentId MySQL, không có tên/MSSV) | Tên/MSSV: cần gọi thêm `GET /students/{studentId}` (chưa làm — tránh request thừa khi đang giữ reader) |
 | CC-08 | Dữ liệu bảo vệ | 1 call `readProtected` | 4–5 endpoint riêng (profile/photo/borrowed/history/balance) | Repository gọi tuần tự hoặc Backend thêm endpoint gộp |
 | CC-09 | Mượn sách | `circulation/borrow {cardId,copyId,pinToken}` | `/loans/borrow {sessionId,studentId,bookCopyId,idempotencyKey}` | Theo spec |
 | CC-10 | Nạp/phạt | `wallet/top-up`, `wallet/pay-fine` | `wallet/topups`, `wallet/fine-payments` | Theo spec |
