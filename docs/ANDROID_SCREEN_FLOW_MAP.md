@@ -289,3 +289,5 @@ CURRENT khác TARGET: mở khóa tách bước verify PUK (Applet không có l�
 ### M2A Final (03/12/2026)
 
 - `remoteIssueCard` thêm bước **PUK của thủ thư** (giữa PIN và Xác nhận) và màn Kết quả theo trạng thái `IssueFlow`: SUCCEEDED, RETRY_SAME ("Gửi lại yêu cầu cũ"), UNKNOWN ("Đối soát với thẻ trong đầu đọc" → reader), UNVERIFIED ("Kiểm tra thẻ" / "Bỏ khoá cục bộ" sau khi đọc thấy BLANK), FAILED ("Phát hành lần mới" → bước Đầu đọc, key + PUK mới). Không còn chuyển sang `recon` (mock) khi UNKNOWN.
+
+- **M2B.5 (03/12/2026):** `remoteIssueCard` bước **Xác nhận** gọi `GET /card-sessions/{id}/status` (tự động một lần mỗi phiên, hoặc nút "Kiểm tra phiên"/"Kiểm tra lại") trước khi bật "Phát hành thẻ". Phiên hết hạn/lỗi phiên → nút **"Mở phiên mới"** ngay trong wizard (`POST /card-sessions` trên đầu đọc đã chọn ở bước 2) → tự kiểm BLANK → thủ thư tự bấm Phát hành + hộp thoại xác nhận (không tự gửi). Sai đầu đọc → "Mở Đầu đọc" (`reader`). Navigation không đổi.
