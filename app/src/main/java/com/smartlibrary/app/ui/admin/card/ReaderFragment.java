@@ -654,7 +654,8 @@ public class ReaderFragment extends BaseFragment {
         Rows.add(info, "Đọc lúc", Fmt.isoInstant(c.readAt));
         Rows.mono(info, "Phiên", shortId(s.sessionId));
         Rows.add(info, "Đầu đọc", s.readerName == null ? "—" : s.readerName);
-        Rows.add(info, "Tự đóng khi không dùng", s.idleExpiresAt != null ? "lúc " + Fmt.isoInstant(s.idleExpiresAt) : "2 phút sau lần dùng cuối");
+        // idleExpiresAt chỉ đúng lúc mở phiên; Backend gia hạn sau mỗi request (M2B.2: Eject +4 phút vẫn 204) → không hiện mốc cũ.
+        Rows.add(info, "Tự đóng khi không dùng", "2 phút sau lần dùng cuối");
         Ui.slideIn(card, 0);
     }
 
