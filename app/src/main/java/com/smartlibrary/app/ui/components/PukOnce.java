@@ -70,8 +70,8 @@ public final class PukOnce {
         box.addView(v);
         value = null;
 
-        Steps.note(parent, "· Ghi PUK lên phiếu niêm phong và giao trực tiếp cho sinh viên.\n"
-                + "· PUK dùng để mở khoá khi nhập sai PIN 3 lần. Nhập sai PUK 5 lần thẻ bị huỷ vĩnh viễn.\n"
+        Steps.note(parent, "· PUK do thủ thư quản lý: ghi phiếu niêm phong, lưu theo quy trình của thư viện, không giao cho sinh viên.\n"
+                + "· Thủ thư dùng PUK để mở khoá khi sinh viên nhập sai PIN 3 lần. Nhập sai PUK 5 lần thẻ bị huỷ vĩnh viễn.\n"
                 + "· Không chụp ảnh, không gửi qua tin nhắn/email. Hệ thống không lưu và không hiển thị lại PUK.", Steps.Tone.AMBER);
 
         CheckBox ack = new CheckBox(activity);

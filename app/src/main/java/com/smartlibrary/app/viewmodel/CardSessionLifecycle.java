@@ -154,6 +154,21 @@ public final class CardSessionLifecycle {
         if (s != null) repo.close(s.sessionId, ignored -> {});
     }
 
+    /**
+     * Một request khác trên phiên (VERIFY_PIN/GET_INFO) báo phiên không còn dùng được: chuyển FAILED với lỗi đó
+     * và DELETE best-effort (Backend có thể vẫn giữ phiên khi lỗi là 502 CARD_COMMAND_REJECTED/RESPONSE_INVALID;
+     * nếu phiên đã mất, DELETE trả 404 và bị bỏ qua). Không gửi lại request gây lỗi.
+     */
+    public void abandon(Result<?> r) {
+        CardSession s = session;
+        ++generation;
+        session = null;
+        refreshing = false;
+        fail(r);
+        listener.onChanged();
+        if (s != null) repo.close(s.sessionId, ignored -> {});
+    }
+
     /** Credentials đã mất (401 toàn cục): không gọi được DELETE, chỉ bỏ cục bộ (Backend hết hạn sau 2 phút). */
     public void dropLocal() {
         ++generation;

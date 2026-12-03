@@ -31,20 +31,30 @@ public final class Result<T> {
     public final int httpStatus;
     /** Lỗi theo từng trường (error.fieldErrors của Backend): field → thông điệp. Không bao giờ null. */
     public final Map<String, String> fieldErrors;
+    /** {@code error.details} của Backend (M2 draft §0.1), vd {@code pinTriesLeft}. Không bao giờ null. */
+    public final Map<String, Object> details;
 
     private Result(T data, String code, String message, int triesLeft) {
-        this(data, code, message, triesLeft, 0, null);
+        this(data, code, message, triesLeft, 0, null, null);
     }
 
-    private Result(T data, String code, String message, int triesLeft, int httpStatus, Map<String, String> fieldErrors) {
+    private Result(T data, String code, String message, int triesLeft, int httpStatus, Map<String, String> fieldErrors,
+                   Map<String, Object> details) {
         this.data = data; this.code = code; this.message = message; this.triesLeft = triesLeft;
         this.httpStatus = httpStatus;
         this.fieldErrors = fieldErrors == null ? Collections.<String, String>emptyMap() : Collections.unmodifiableMap(new LinkedHashMap<>(fieldErrors));
+        this.details = details == null ? Collections.<String, Object>emptyMap() : Collections.unmodifiableMap(new LinkedHashMap<>(details));
     }
 
     /** Lỗi do Backend thật trả về (HTTP status + error.code + fieldErrors). */
     public static <T> Result<T> httpFail(int httpStatus, String code, String message, Map<String, String> fieldErrors) {
-        return new Result<>(null, code, message, -1, httpStatus, fieldErrors);
+        return new Result<>(null, code, message, -1, httpStatus, fieldErrors, null);
+    }
+
+    /** Như trên, kèm {@code error.details}; {@code triesLeft} lấy từ {@code details.pinTriesLeft} (-1 nếu không có). */
+    public static <T> Result<T> httpFail(int httpStatus, String code, String message, Map<String, String> fieldErrors,
+                                         int triesLeft, Map<String, Object> details) {
+        return new Result<>(null, code, message, triesLeft, httpStatus, fieldErrors, details);
     }
 
     public static <T> Result<T> ok(T data) { return new Result<>(data, null, null, -1); }

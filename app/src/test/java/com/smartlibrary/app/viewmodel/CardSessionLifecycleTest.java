@@ -246,6 +246,20 @@ public class CardSessionLifecycleTest {
     }
 
     @Test
+    public void abandon_failsWithError_andDeletesBestEffort() {
+        connect();
+        life.abandon(http(502, "CARD_RESPONSE_INVALID"));
+        assertEquals(Phase.FAILED, life.phase());
+        assertEquals("CARD_RESPONSE_INVALID", life.errorCode());
+        assertNull(life.session());
+        assertFalse(life.holdsReader());
+        assertTrue(repo.calls.contains("DELETE " + SID));
+        repo.closes.get(0).onResult(http(404, "CARD_SESSION_NOT_FOUND")); // phiên đã mất: bỏ qua
+        assertEquals(Phase.FAILED, life.phase());
+        assertTrue(notices.isEmpty());
+    }
+
+    @Test
     public void invalidatesSession_rules() {
         assertFalse(CardSessionLifecycle.invalidatesSession(Result.fail(Result.NETWORK, "x")));
         assertFalse(CardSessionLifecycle.invalidatesSession(Result.fail(Result.BAD_RESPONSE, "x")));

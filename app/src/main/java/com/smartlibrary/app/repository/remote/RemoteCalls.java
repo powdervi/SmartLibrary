@@ -120,7 +120,19 @@ public final class RemoteCalls {
             }
         }
         String message = message(status, code, err == null ? null : err.message, err == null ? null : err.requestId);
-        return Result.httpFail(status, code, message, fields);
+        Map<String, Object> details = err == null ? null : err.details;
+        return Result.httpFail(status, code, message, fields, intDetail(details, "pinTriesLeft"), details);
+    }
+
+    /** Đọc số nguyên trong error.details (Gson đọc số JSON thành Double); -1 nếu thiếu/sai kiểu. */
+    static int intDetail(@Nullable Map<String, Object> details, String key) {
+        if (details == null) return -1;
+        Object v = details.get(key);
+        if (v instanceof Number) {
+            double d = ((Number) v).doubleValue();
+            if (d >= 0 && d <= Integer.MAX_VALUE && d == Math.floor(d)) return (int) d;
+        }
+        return -1;
     }
 
     /** Thông điệp tiếng Việt theo error.code; không có thì theo nhóm HTTP status. */
@@ -152,6 +164,12 @@ public final class RemoteCalls {
             case "CARD_APPLET_NOT_FOUND": return "Thẻ chưa cài applet Thư viện.";
             case "CARD_COMMAND_REJECTED": return "Thẻ từ chối lệnh" + (serverMessage == null ? "." : " (" + serverMessage + ").");
             case "CARD_RESPONSE_INVALID": return "Thẻ trả dữ liệu không đúng định dạng.";
+            // M2 draft §0.2 — VERIFY_PIN / GET_INFO
+            case "CARD_NOT_ISSUED": return "Thẻ chưa được phát hành (thẻ trắng) nên chưa có PIN.";
+            case "CARD_PIN_INCORRECT": return "PIN không đúng.";
+            case "CARD_PIN_BLOCKED": return "PIN đã bị khoá. Cần thủ thư mở khoá bằng PUK.";
+            case "CARD_DESTROYED": return "Thẻ đã bị huỷ (nhập sai PUK quá số lần). Cần phát hành thẻ mới.";
+            case "CARD_PIN_NOT_VERIFIED": return "Phiên PIN trên thẻ không còn. Nhập PIN lại để đọc hồ sơ.";
             default: break;
         }
         String detail = serverMessage == null || serverMessage.isEmpty() ? "" : " (" + serverMessage + ")";

@@ -64,10 +64,9 @@ public class ReaderDeviceViewModel extends BaseViewModel {
                 @Override public void onChanged() { pinGateLive.setValue(pinGate); }
 
                 @Override public void onSessionInvalid(Result<?> r) {
-                    // Phiên không còn dùng được (404/5xx): bỏ phiên cục bộ, báo người dùng cắm lại.
-                    life.dropLocal();
-                    readError.setValue(new Event<>(r.message == null ? "Phiên làm việc với thẻ đã kết thúc. Cắm lại thẻ." : r.message));
-                    syncRemote();
+                    // Phiên không còn dùng được (404/MISMATCH/403/5xx): FAILED + DELETE best-effort; UI báo lỗi,
+                    // người dùng cắm lại thẻ. Hồ sơ bảo vệ bị xoá qua syncRemote → pinGate.bind(null).
+                    life.abandon(r);
                 }
             });
             pinGateLive.setValue(pinGate);

@@ -662,7 +662,7 @@ public class ReaderFragment extends BaseFragment {
 
     /**
      * Dữ liệu bảo vệ (M2). Trước VERIFY_PIN thành công chỉ có trạng thái thẻ ở trên; hồ sơ GET_INFO chỉ
-     * hiện khi {@link CardPinGate.Phase#UNLOCKED}. Hiện Backend chưa có API (cổng UNAVAILABLE) → nút khoá.
+     * hiện khi {@link CardPinGate.Phase#UNLOCKED}. REST M2 DRAFT §3–4; cổng UNAVAILABLE khi tắt cờ remoteCardPin.
      */
     private void remoteProtected(LinearLayout p, ChipStatus c) {
         CardPinGate g = dev.pinGate().getValue();
@@ -682,9 +682,10 @@ public class ReaderFragment extends BaseFragment {
                 card.addView(info);
                 Rows.mono(info, "MSSV trên thẻ", pr.studentCode);
                 Rows.add(info, "Họ và tên", pr.fullName);
-                Rows.add(info, "Ngày sinh", pr.birthDate == null ? "—" : pr.birthDate);
-                Rows.add(info, "Lớp / Khoa", pr.classDepartment == null ? "—" : pr.classDepartment);
-                Rows.add(info, "Hạn thẻ", pr.expiryDate == null ? "—" : pr.expiryDate);
+                Rows.add(info, "Ngày sinh", pr.birthDate == null ? "Không có trên thẻ" : Fmt.isoDate(pr.birthDate));
+                Rows.add(info, "Lớp / Khoa", pr.classDepartment == null || pr.classDepartment.isEmpty() ? "—" : pr.classDepartment);
+                Rows.add(info, "Hạn thẻ", pr.expiryDate == null ? "—" : Fmt.isoDate(pr.expiryDate));
+                if (pr.readAt != null) Rows.add(info, "Đọc lúc", Fmt.isoInstant(pr.readAt));
                 Steps.note(p, "Dữ liệu đọc trực tiếp từ chip. Rút thẻ hoặc đóng phiên sẽ xoá khỏi màn hình.", Steps.Tone.GREEN);
                 return;
             }
@@ -698,13 +699,21 @@ public class ReaderFragment extends BaseFragment {
                 return;
             }
             case BLOCKED: {
-                lockedBox(p, "Dữ liệu bảo vệ chỉ đọc được sau VERIFY_PIN.", true);
+                lockedBox(p, "Dữ liệu bảo vệ chỉ đọc được sau VERIFY_PIN." + (g.message() == null ? "" : "\n" + g.message()), true);
+                return;
+            }
+            case NOT_ISSUED: {
+                lockedBox(p, "Thẻ trắng (BLANK) chưa được phát hành nên chưa có PIN và hồ sơ trên thẻ.", false);
+                return;
+            }
+            case DESTROYED: {
+                lockedBox(p, "Thẻ đã bị huỷ (nhập sai PUK quá số lần). Không đọc được dữ liệu bảo vệ.", false);
                 return;
             }
             case LOCKED: {
                 lockedBox(p, "Hồ sơ, sách đang mượn, số dư và nợ trên thẻ chỉ đọc sau VERIFY_PIN.", false);
                 int tries = g.triesLeft() >= 0 ? g.triesLeft() : c.pinTriesLeft;
-                PinPadView pad = Steps.pinPad(p, "Chủ thẻ nhập PIN (4–6 chữ số)", null, 6);
+                PinPadView pad = Steps.pinPad(p, "Sinh viên tự nhập PIN (4–6 chữ số)", "Thủ thư không hỏi, không ghi lại PIN", 6);
                 pad.setHint("Còn " + tries + "/3 lần thử · sai 3 lần thẻ bị khoá");
                 if (g.message() != null) pad.showError(g.message());
                 MaterialButton ok = button(row(p), "Xác thực PIN", true, 1, null);
@@ -719,7 +728,7 @@ public class ReaderFragment extends BaseFragment {
             }
             default: {
                 lockedBox(p, "Hồ sơ, sách đang mượn, số dư và nợ trên thẻ chỉ đọc sau VERIFY_PIN.", false);
-                MaterialButton wait = button(row(p), "Xác thực PIN · chờ API Backend M2", false, 1, null);
+                MaterialButton wait = button(row(p), "Xác thực PIN · chưa bật (smartlib.remoteCardPin)", false, 1, null);
                 wait.setEnabled(false);
             }
         }
@@ -754,7 +763,7 @@ public class ReaderFragment extends BaseFragment {
         t.setPadding(0, Ui.dp(requireContext(), 8), 0, 0);
         t.setLineSpacing(0, 1.3f);
         if (blocked) {
-            center(box, "PIN đã bị khóa · cần mở khóa bằng PUK tại quầy", 12, R.color.sl_red, true)
+            center(box, "PIN đã bị khóa · cần thủ thư mở khóa bằng PUK", 12, R.color.sl_red, true)
                     .setPadding(0, Ui.dp(requireContext(), 10), 0, 0);
         }
     }

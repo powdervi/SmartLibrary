@@ -83,6 +83,17 @@ public interface ApiService {
     @DELETE("api/v1/card-sessions/{sessionId}")
     Call<Void> closeCardSession(@Path("sessionId") String sessionId, @Header("Authorization") String authorization);
 
+    // ===== M2 DRAFT (Backend 9c5f591, REST_API_CONTRACT_M2_DRAFT §3–4) — ADMIN, chủ phiên =====
+
+    /** 200 chỉ khi thẻ trả 9000. Body {@link com.smartlibrary.app.network.dto.PinBody}. Không bao giờ tự gửi lại. */
+    @POST("api/v1/card-sessions/{sessionId}/verify-pin")
+    Call<ApiEnvelope<com.smartlibrary.app.network.dto.VerifyPinResponse>> verifyCardPin(
+            @Path("sessionId") String sessionId, @Body okhttp3.RequestBody pinBody);
+
+    /** GET_INFO; chỉ sau VERIFY_PIN thành công trên cùng phiên, nếu không 409 CARD_PIN_NOT_VERIFIED. */
+    @GET("api/v1/card-sessions/{sessionId}/profile")
+    Call<ApiEnvelope<com.smartlibrary.app.network.dto.CardProfileResponse>> cardProfile(@Path("sessionId") String sessionId);
+
     // ===== CHƯA ĐỐI CHIẾU — Backend chưa có các endpoint dưới đây (xem docs/ANDROID_API_INVENTORY.md) =====
 
     @GET("api/books")

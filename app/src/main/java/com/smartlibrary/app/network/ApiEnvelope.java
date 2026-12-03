@@ -1,6 +1,7 @@
 package com.smartlibrary.app.network;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Khuôn phản hồi JSON của Backend Spring Boot (khớp {@code common.api.ApiResponse}):
@@ -29,6 +30,8 @@ public class ApiEnvelope<T> {
         public String message;
         public String requestId;
         public List<FieldViolation> fieldErrors;
+        /** M2 draft §0.1: giá trị máy đọc (vd {@code pinTriesLeft}); không bao giờ chứa PIN/PUK. */
+        public Map<String, Object> details;
     }
 
     public static class FieldViolation {

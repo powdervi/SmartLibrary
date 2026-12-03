@@ -74,14 +74,26 @@ public final class RepositoryProvider {
 
     public static boolean isRemoteCardSession() { return ApiConfig.REMOTE_CARD_SESSION; }
 
+    private static CardPinRepository cardPin;
+
     /**
-     * M2 — VERIFY_PIN/GET_INFO. CHỜ HỢP ĐỒNG: Backend chưa phát hành REST_API_CONTRACT_M2_DRAFT.md nên
-     * chưa có bản Remote; trả null → UI hiển thị "chờ API Backend M2" và không gửi request nào.
+     * M2 DRAFT §3–4 (Backend 9c5f591) — VERIFY_PIN/GET_INFO trên Card Session. Cờ {@code smartlib.remoteCardPin}
+     * (cần Card Session Remote). null → UI hiển thị "chờ API Backend M2" và không gửi request nào.
      */
     @androidx.annotation.Nullable
-    public static CardPinRepository cardPin() { return null; }
+    public static synchronized CardPinRepository cardPin() {
+        if (!ApiConfig.REMOTE_CARD_PIN) return null;
+        if (cardPin == null) {
+            cardPin = new com.smartlibrary.app.repository.remote.RemoteCardPinRepository(ApiClient.service(),
+                    new RemoteCalls(RepositoryProvider::onSessionRejected));
+        }
+        return cardPin;
+    }
 
-    /** M2 — ISSUE_CARD. CHỜ HỢP ĐỒNG (xem {@link #cardPin()}); null → nút phát hành bị khoá ở Remote. */
+    /**
+     * M2 — ISSUE_CARD. Contract M2 DRAFT có {@code POST /cards/issue} nhưng D2/D3/D5/D10 CHƯA được Project
+     * Lead duyệt → KHÔNG tích hợp; null → nút phát hành bị khoá ở Remote.
+     */
     @androidx.annotation.Nullable
     public static CardIssueRepository cardIssue() { return null; }
 

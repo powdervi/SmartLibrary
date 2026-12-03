@@ -21,6 +21,8 @@ public final class ApiConfig {
 
     /** Đầu đọc ảo qua Card Session REST (/api/v1/virtual-readers, /card-sessions). Chỉ ADMIN; cần REMOTE_AUTH. */
     public static final boolean REMOTE_CARD_SESSION = BuildConfig.REMOTE_AUTH && BuildConfig.REMOTE_CARD_SESSION;
+    /** M2 draft: VERIFY_PIN + GET_INFO trên Card Session (cần Card Session Remote). */
+    public static final boolean REMOTE_CARD_PIN = REMOTE_CARD_SESSION && BuildConfig.REMOTE_CARD_PIN;
 
     /** Địa chỉ Backend (debug mặc định http://10.0.2.2:8080/ = máy host của emulator). */
     public static final String BASE_URL = BuildConfig.API_BASE_URL;
