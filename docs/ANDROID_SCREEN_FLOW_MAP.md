@@ -41,7 +41,7 @@
 | cards | `ui/admin/card/CardListFragment` | fragment_list | ADMIN | `filter`? | cardDetail | `GET /cards` | MOCK |
 | cardDetail | `ui/admin/card/CardDetailFragment` | fragment_scroll | ADMIN | `id` | cardEdit, changePin, puk, renew, borrow, returnBook, finance, patronDetail, txDetail, recon, issueCard | `GET /cards/{id}`, `/revoke`, `profile` | MOCK |
 | cardEdit | `ui/admin/card/CardEditFragment` | fragment_scroll | ADMIN | `id`, `mode`(profile/photo) | back | `PATCH .../profile`, `PUT .../photo` | MOCK / PARTIAL |
-| remoteIssueCard | `ui/admin/card/RemoteIssueCardFragment` | fragment_wizard | ADMIN | `id` (student) | reader (Mở Đầu đọc), recon (khi UNKNOWN) | `GET /students/{id}` (thật); `POST /cards/issue` **chờ hợp đồng M2** | **UI READY — BLOCKED (chờ hợp đồng)** |
+| remoteIssueCard | `ui/admin/card/RemoteIssueCardFragment` | fragment_wizard | ADMIN | `id` (student) | reader (Mở Đầu đọc) | `GET /students/{id}`; `POST /cards/issue`; `POST /cards/operations/{id}/reconcile` (M2 v1.0). 6 bước: Sinh viên → Đầu đọc & thẻ trắng (+ hạn thẻ) → PIN sinh viên → PUK của thủ thư (FLAG_SECURE, xác nhận đã lưu) → Xác nhận → Kết quả (thành công / gửi lại yêu cầu cũ / UNKNOWN + đối soát / chưa xác minh / thất bại). Vào lại khi sinh viên có lần phát hành chưa kết thúc → thẳng tới Kết quả |
 | issueCard | `ui/admin/card/IssueCardFragment` | fragment_wizard | ADMIN | `reader`?, `card`? | (biên lai) | `/cards/issue` | MOCK |
 | changePin | `ui/admin/card/ChangePinFragment` | fragment_wizard | ADMIN | `id` | (hoàn tất) / puk (qua `WizardFragment.blocked`) | `.../change-pin` | MOCK |
 | puk | `ui/admin/card/PukFragment` | fragment_wizard | ADMIN | `id` | (hoàn tất) | `.../unblock` | MOCK |
@@ -285,3 +285,7 @@ CURRENT khác TARGET: mở khóa tách bước verify PUK (Applet không có l�
 
 - **NOT FOUND:** F06 Student Change PIN; quản lý tài khoản users (A04); xem ảnh từ thẻ (C05); màn Thông báo sinh viên.
 - **Chưa hoàn chỉnh (so với TARGET):** mọi flow trừ Auth/Students/Reader GET_STATUS dừng ở `MockBackend`; Issue chưa nén ảnh, PUK sinh ở client; Unblock 2 bước; Renew endpoint chưa chốt; không có idempotencyKey; không xử lý 401/403.
+
+### M2A Final (03/12/2026)
+
+- `remoteIssueCard` thêm bước **PUK của thủ thư** (giữa PIN và Xác nhận) và màn Kết quả theo trạng thái `IssueFlow`: SUCCEEDED, RETRY_SAME ("Gửi lại yêu cầu cũ"), UNKNOWN ("Đối soát với thẻ trong đầu đọc" → reader), UNVERIFIED ("Kiểm tra thẻ" / "Bỏ khoá cục bộ" sau khi đọc thấy BLANK), FAILED ("Phát hành lần mới" → bước Đầu đọc, key + PUK mới). Không còn chuyển sang `recon` (mock) khi UNKNOWN.
