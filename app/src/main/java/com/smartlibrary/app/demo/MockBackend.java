@@ -3,6 +3,7 @@ package com.smartlibrary.app.demo;
 import com.smartlibrary.app.model.Book;
 import com.smartlibrary.app.model.BookCopy;
 import com.smartlibrary.app.model.CardLogEntry;
+import com.smartlibrary.app.model.CardProtectedData;
 import com.smartlibrary.app.model.CardStatus;
 import com.smartlibrary.app.model.CopyStatus;
 import com.smartlibrary.app.model.DashboardStats;
@@ -113,6 +114,23 @@ public final class MockBackend {
         }
         c.lastSyncAt = now();
         return Result.ok(fill(c));
+    }
+
+    /** Đọc dữ liệu bảo vệ trên chip: cần mã phiên PIN, mã bị tiêu thụ ngay. */
+    public Result<CardProtectedData> readProtectedData(String cardId, String token) {
+        SmartCard c = db.cards.get(cardId);
+        if (c == null) return Result.fail(Result.NOT_FOUND, "Không tìm thấy thẻ.");
+        if (c.simulateNoResponse) return Result.fail(Result.NO_RESPONSE, "Thẻ " + c.cardNo + " không phản hồi qua CardGateway.");
+        if (!consumeToken(c.id, token)) return Result.fail(Result.AUTH_REQUIRED, "Phiên xác thực PIN đã hết hạn. Vui lòng nhập lại PIN.");
+        CardProtectedData d = new CardProtectedData();
+        d.card = fill(c);
+        for (String id : c.borrowedCopies) {
+            BookCopy cp = db.copies.get(id);
+            if (cp != null) d.books.add(fill(cp));
+        }
+        d.readAt = now();
+        c.lastSyncAt = d.readAt;
+        return Result.ok(d);
     }
 
     private Reader fill(Reader r) {
@@ -599,23 +617,22 @@ public final class MockBackend {
         return commit(t, c);
     }
 
-    /** Gia hạn thẻ: yêu cầu PUK (thao tác quản trị thẻ). */
-    public Result<LibraryTransaction> renewCard(String cardId, String puk, int months) {
+    /** Gia hạn thẻ: thủ thư nhập PUK (không cần PIN của chủ thẻ). */
+    public Result<LibraryTransaction> renewCard(String cardId, String puk, long newExpiry) {
         SmartCard c = db.cards.get(cardId);
         if (c == null) return Result.fail(Result.NOT_FOUND, "Không tìm thấy thẻ.");
         if (c.status != CardStatus.ACTIVE && c.status != CardStatus.EXPIRED) {
             return Result.fail(Result.CARD_STATE, "Thẻ ở trạng thái \"" + c.status.label + "\" không thể gia hạn.");
         }
+        if (newExpiry <= c.expiresAt) return Result.fail(Result.INVALID, "Hạn mới phải sau hạn hiện tại (" + Fmt.date(c.expiresAt) + ").");
         Result<Void> bad = checkPuk(c, puk);
         if (bad != null) return Result.fail(bad.code, bad.message, bad.triesLeft);
-        Calendar cal = Calendar.getInstance();
-        cal.setTimeInMillis(Math.max(c.expiresAt, now()));
-        cal.add(Calendar.MONTH, months);
         long old = c.expiresAt;
-        c.expiresAt = cal.getTimeInMillis();
-        if (c.status == CardStatus.EXPIRED) c.status = CardStatus.ACTIVE;
+        c.expiresAt = newExpiry;
+        c.pukTriesLeft = LibraryRules.MAX_PUK_TRIES;
+        if (c.status == CardStatus.EXPIRED && newExpiry > now()) c.status = CardStatus.ACTIVE;
         LibraryTransaction t = newTx(TxType.RENEW, c);
-        t.detail = "Gia hạn " + Fmt.date(old) + " → " + Fmt.date(c.expiresAt);
+        t.detail = "Gia hạn " + Fmt.date(old) + " → " + Fmt.date(c.expiresAt) + " · xác thực PUK";
         t.dueAt = c.expiresAt;
         return commit(t, c);
     }
@@ -647,14 +664,17 @@ public final class MockBackend {
         return commit(t, c);
     }
 
-    public Result<LibraryTransaction> updatePhoto(String cardId, String token, String photoUri) {
+    public Result<LibraryTransaction> updatePhoto(String cardId, String token, String photoUri, int jpegBytes) {
         SmartCard c = db.cards.get(cardId);
         if (c == null) return Result.fail(Result.NOT_FOUND, "Không tìm thấy thẻ.");
+        if (jpegBytes <= 0 || jpegBytes > LibraryRules.MAX_CARD_PHOTO_BYTES) {
+            return Result.fail(Result.INVALID, "Ảnh phải ≤ " + Fmt.bytes(LibraryRules.MAX_CARD_PHOTO_BYTES) + " sau khi nén.");
+        }
         Result<LibraryTransaction> bad = requireToken(c, token);
         if (bad != null) return bad;
         c.photoUri = photoUri;
         LibraryTransaction t = newTx(TxType.PHOTO, c);
-        t.detail = "Ảnh nén 120×160 ghi lên chip";
+        t.detail = "Ảnh JPEG " + Fmt.bytes(jpegBytes) + " (mô phỏng ghi lên chip)";
         return commit(t, c);
     }
 

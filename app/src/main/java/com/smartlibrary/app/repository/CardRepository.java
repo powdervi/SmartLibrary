@@ -1,5 +1,6 @@
 package com.smartlibrary.app.repository;
 
+import com.smartlibrary.app.model.CardProtectedData;
 import com.smartlibrary.app.model.LibraryTransaction;
 import com.smartlibrary.app.model.SmartCard;
 
@@ -30,11 +31,15 @@ public interface CardRepository {
 
     void unblock(String cardId, String puk, String newPin, RepoCallback<LibraryTransaction> cb);
 
-    void renew(String cardId, String puk, int months, RepoCallback<LibraryTransaction> cb);
+    /** Gia hạn đến ngày newExpiry; xác thực bằng PUK do thủ thư nhập. */
+    void renew(String cardId, String puk, long newExpiry, RepoCallback<LibraryTransaction> cb);
 
     void revoke(String cardId, String reason, RepoCallback<LibraryTransaction> cb);
 
     void updateProfile(String cardId, String pinToken, String name, String faculty, String cohort, RepoCallback<LibraryTransaction> cb);
 
-    void updatePhoto(String cardId, String pinToken, String photoUri, RepoCallback<LibraryTransaction> cb);
+    void updatePhoto(String cardId, String pinToken, String photoUri, int jpegBytes, RepoCallback<LibraryTransaction> cb);
+
+    /** Dữ liệu bảo vệ trên chip (sách mượn, số dư, nợ, hồ sơ mã hóa) — cần mã phiên PIN. */
+    void readProtected(String cardId, String pinToken, RepoCallback<CardProtectedData> cb);
 }

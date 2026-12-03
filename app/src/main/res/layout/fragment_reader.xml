@@ -121,7 +121,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="6dp"
                             android:fontFamily="monospace"
-                            android:text="SL-VR · qua Backend"
+                            android:text="CardGateway · Simulator"
                             android:textColor="@color/sl_reader_dim"
                             android:textSize="10sp" />
                     </LinearLayout>

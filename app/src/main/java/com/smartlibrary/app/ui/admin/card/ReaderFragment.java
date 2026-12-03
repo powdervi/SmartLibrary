@@ -1,31 +1,40 @@
 package com.smartlibrary.app.ui.admin.card;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
 import android.animation.PropertyValuesHolder;
 import android.animation.ValueAnimator;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.interpolator.view.animation.FastOutSlowInInterpolator;
 
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
 import com.smartlibrary.app.R;
 import com.smartlibrary.app.databinding.FragmentReaderBinding;
 import com.smartlibrary.app.databinding.ItemEntityBinding;
+import com.smartlibrary.app.demo.LibraryRules;
+import com.smartlibrary.app.model.BookCopy;
+import com.smartlibrary.app.model.CardProtectedData;
 import com.smartlibrary.app.model.CardStatus;
 import com.smartlibrary.app.model.SmartCard;
 import com.smartlibrary.app.ui.BaseFragment;
 import com.smartlibrary.app.ui.components.CardPicker;
 import com.smartlibrary.app.ui.components.Entity;
-import com.smartlibrary.app.ui.components.Pills;
+import com.smartlibrary.app.ui.components.PinSheet;
 import com.smartlibrary.app.ui.components.Rows;
 import com.smartlibrary.app.ui.components.Steps;
 import com.smartlibrary.app.ui.components.TopBar;
@@ -37,12 +46,15 @@ import com.smartlibrary.app.viewmodel.ReaderDeviceViewModel.State;
 /**
  * Đầu đọc thẻ ảo (Flow 1). Hoạt ảnh cắm/rút bằng MotionLayout, đèn LED nhấp nháy khi kết nối.
  * Kết nối thực chất là yêu cầu Backend đọc thẻ — không có APDU trong ứng dụng.
+ * Sau khi cắm chỉ hiện GET_STATUS + tra cứu MySQL; dữ liệu bảo vệ trên chip cần chủ thẻ xác thực PIN.
  */
 public class ReaderFragment extends BaseFragment {
     private FragmentReaderBinding b;
     private ReaderDeviceViewModel dev;
     private ObjectAnimator blink, pulse;
     private State last;
+    /** Lần đọc dữ liệu bảo vệ đã hiển thị (chỉ chạy hiệu ứng mở một lần cho mỗi lần đọc). */
+    private long revealed;
 
     @Override protected boolean topLevel() { return true; }
 
@@ -59,10 +71,16 @@ public class ReaderFragment extends BaseFragment {
         TopBar.meta(b.bar, "READER-01");
         dev = device();
         last = null;
+        revealed = 0;
         dev.state().observe(getViewLifecycleOwner(), this::render);
-        dev.card().observe(getViewLifecycleOwner(), c -> { if (dev.state().getValue() == State.CONNECTED) render(State.CONNECTED); });
+        dev.card().observe(getViewLifecycleOwner(), c -> rerenderConnected());
+        dev.secured().observe(getViewLifecycleOwner(), d -> rerenderConnected());
+        dev.reading().observe(getViewLifecycleOwner(), r -> rerenderConnected());
+        dev.readError().observe(getViewLifecycleOwner(), e -> { String m = e.take(); if (m != null) error(m); });
         observeData(dev::refresh);
     }
+
+    private void rerenderConnected() { if (dev.state().getValue() == State.CONNECTED) render(State.CONNECTED); }
 
     private void moveCard(State st, boolean animate) {
         int target;
@@ -165,7 +183,7 @@ public class ReaderFragment extends BaseFragment {
             case REMOVED: {
                 boolean removed = st == State.REMOVED;
                 center(p, removed ? "Đã rút thẻ an toàn" : "Chưa có thẻ trong đầu đọc", 18, R.color.sl_navy, true);
-                center(p, removed ? "Phiên làm việc với thẻ đã kết thúc." : "Chọn một thẻ ảo để mô phỏng thao tác cắm thẻ vật lý. Backend sẽ đọc hồ sơ thẻ qua CardGateway.", 13, R.color.sl_text_muted, false);
+                center(p, removed ? "Phiên làm việc với thẻ đã kết thúc." : "Chọn một thẻ ảo để mô phỏng thao tác cắm thẻ vật lý. Backend sẽ đọc trạng thái thẻ qua CardGateway.", 13, R.color.sl_text_muted, false);
                 MaterialButton btn = button(row(p), removed ? "Chọn thẻ khác" : "Chọn thẻ ảo để cắm", true, 1, v -> pick());
                 btn.setIconResource(R.drawable.ic_card);
                 Ui.slideIn(p, 0);
@@ -175,14 +193,10 @@ public class ReaderFragment extends BaseFragment {
                 LinearLayout box = new LinearLayout(requireContext());
                 box.setOrientation(LinearLayout.VERTICAL);
                 box.setGravity(Gravity.CENTER_HORIZONTAL);
-                CircularProgressIndicator spin = new CircularProgressIndicator(requireContext());
-                spin.setIndeterminate(true);
-                spin.setIndicatorColor(Ui.color(requireContext(), R.color.sl_admin));
-                spin.setTrackColor(Ui.color(requireContext(), R.color.sl_key_pressed));
-                box.addView(spin);
+                box.addView(spinner());
                 p.addView(box);
-                center(p, st == State.REMOVING ? "Đang rút thẻ…" : (st == State.CONNECTING ? "Đang kết nối thẻ…" : "Đang cắm thẻ…"), 15, R.color.sl_navy, true);
-                center(p, "Yêu cầu REST → Backend → CardGateway · đọc hồ sơ thẻ", 12, R.color.sl_text_muted, false);
+                center(p, st == State.REMOVING ? "Đang rút thẻ…" : (st == State.CONNECTING ? "Đang kết nối với thẻ…" : "Đang nhận thẻ…"), 15, R.color.sl_navy, true);
+                center(p, st == State.REMOVING ? "Kết thúc phiên với thẻ" : "Backend → CardGateway · SELECT AID, GET_STATUS", 12, R.color.sl_text_muted, false);
                 Ui.fadeIn(p);
                 break;
             }
@@ -196,32 +210,18 @@ public class ReaderFragment extends BaseFragment {
             }
             case CONNECTED: {
                 if (c == null) return;
-                LinearLayout card = Steps.infoCard(p, 0);
-                ItemEntityBinding e = Steps.entity(card);
-                e.getRoot().setElevation(0);
-                Entity.avatar(e, c.initials(), false);
-                Entity.text(e, c.holderName == null ? "Thẻ trắng — chưa phát hành" : c.holderName,
-                        c.cardNo + (c.studentCode == null ? "" : " · " + c.studentCode), true);
-                e.entPill.setVisibility(View.VISIBLE);
-                Pills.card(e.entPill, c.status);
-                LinearLayout cols = new LinearLayout(requireContext());
-                cols.setPadding(Ui.dp(requireContext(), 8), Ui.dp(requireContext(), 12), Ui.dp(requireContext(), 8), Ui.dp(requireContext(), 12));
-                card.addView(cols);
-                col(cols, "PIN", c.status == CardStatus.PIN_BLOCKED ? "Khóa" : c.pinTriesLeft + "/3", c.pinTriesLeft < 3 ? R.color.sl_red : R.color.sl_green_text);
-                col(cols, "Đang mượn", c.borrowedCopies.size() + "/5", R.color.sl_navy);
-                col(cols, "Nợ phạt", Fmt.money(c.debt), c.debt > 50_000 ? R.color.sl_red : R.color.sl_navy);
-                LinearLayout more = Steps.infoCard(p, 10);
-                Rows.add(more, "Số dư", Fmt.money(c.balance));
-                Rows.mono(more, "Bộ đếm (thẻ / nhật ký)", Fmt.counter(c.counter) + " / " + Fmt.counter(c.journalCounter));
-                Rows.add(more, "Phản hồi Backend", "200 OK · mô phỏng", R.color.sl_green_text, false);
-                if (c.hasMismatch()) Steps.note(p, "Bộ đếm trên thẻ khác nhật ký — kiểm tra tại Trung tâm đối soát.", Steps.Tone.AMBER).setOnClickListener(v -> go(R.id.recon));
-                Ui.slideIn(card, 0);
+                status(p, c);
                 if (c.status == CardStatus.UNISSUED) {
+                    arch(p);
                     LinearLayout r = row(p);
                     button(r, "Rút thẻ", false, 1, v -> dev.eject());
                     button(r, "Phát hành thẻ này", true, 1.3f, v -> go(R.id.issueCard, args("card", c.id)));
                     break;
                 }
+                CardProtectedData d = dev.secured().getValue();
+                if (d == null || !c.id.equals(d.card.id)) { revealed = 0; locked(p, c); }
+                else secured(p, d);
+                arch(p);
                 LinearLayout r1 = row(p);
                 button(r1, "Ngắt kết nối", false, 1, v -> dev.eject());
                 button(r1, "Mượn sách", true, 1.3f, v -> go(R.id.borrow, args("card", c.id)));
@@ -234,17 +234,276 @@ public class ReaderFragment extends BaseFragment {
         }
     }
 
-    private void col(LinearLayout parent, String label, String value, int color) {
+    private CircularProgressIndicator spinner() {
+        CircularProgressIndicator spin = new CircularProgressIndicator(requireContext());
+        spin.setIndeterminate(true);
+        spin.setIndicatorColor(Ui.color(requireContext(), R.color.sl_admin));
+        spin.setTrackColor(Ui.color(requireContext(), R.color.sl_key_pressed));
+        return spin;
+    }
+
+    // ---------- GET_STATUS (chip) + tra cứu Backend (MySQL) ----------
+
+    /** Thanh tiêu đề nhỏ phân biệt nguồn dữ liệu: chip hay MySQL. */
+    private void source(LinearLayout parent, int icon, String text, int bg, int fg) {
+        TextView t = new TextView(requireContext());
+        t.setText(text);
+        t.setTextSize(10);
+        t.setLetterSpacing(0.06f);
+        t.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        t.setTextColor(Ui.color(requireContext(), fg));
+        t.setBackgroundColor(Ui.color(requireContext(), bg));
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
+        t.setCompoundDrawablePadding(Ui.dp(requireContext(), 8));
+        t.setCompoundDrawableTintList(ColorStateList.valueOf(Ui.color(requireContext(), fg)));
+        int h = Ui.dp(requireContext(), 16), v = Ui.dp(requireContext(), 8);
+        t.setPadding(h, v, h, v);
+        parent.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private LinearLayout grid(LinearLayout parent, int bottomDp) {
+        LinearLayout g = new LinearLayout(requireContext());
+        g.setOrientation(LinearLayout.VERTICAL);
+        int h = Ui.dp(requireContext(), 16);
+        g.setPadding(h, Ui.dp(requireContext(), 12), h, Ui.dp(requireContext(), bottomDp));
+        parent.addView(g);
+        return g;
+    }
+
+    /** Một hàng hai ô trong lưới 2 cột. */
+    private LinearLayout pair(LinearLayout grid) {
+        LinearLayout r = new LinearLayout(requireContext());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (grid.getChildCount() > 0) lp.topMargin = Ui.dp(requireContext(), 10);
+        grid.addView(r, lp);
+        return r;
+    }
+
+    private void cell(LinearLayout row, String label, String value, int color, float size, boolean mono) {
         LinearLayout c = new LinearLayout(requireContext());
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setGravity(Gravity.CENTER_HORIZONTAL);
         TextView l = new TextView(requireContext());
         l.setText(label); l.setTextSize(11); l.setTextColor(Ui.color(requireContext(), R.color.sl_text_muted));
         TextView v = new TextView(requireContext());
-        v.setText(value); v.setTextSize(15); v.setTextColor(Ui.color(requireContext(), color));
-        v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        v.setText(value); v.setTextSize(size); v.setTextColor(Ui.color(requireContext(), color));
+        v.setTypeface(mono ? Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) : Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        v.setPadding(0, Ui.dp(requireContext(), 2), 0, 0);
         c.addView(l); c.addView(v);
-        parent.addView(c, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        if (row.getChildCount() > 0) lp.setMarginStart(Ui.dp(requireContext(), 14));
+        row.addView(c, lp);
+    }
+
+    private static boolean expiringSoon(SmartCard c) {
+        return c.expiresAt - System.currentTimeMillis() < 30 * LibraryRules.DAY;
+    }
+
+    /** Vòng đời thẻ theo GET_STATUS của applet. */
+    private static String lifecycle(SmartCard c) {
+        switch (c.status) {
+            case ACTIVE: return expiringSoon(c) ? "ACTIVE · sắp hết hạn" : "ACTIVE";
+            case PIN_BLOCKED: return "PIN_BLOCKED";
+            case EXPIRED: return "EXPIRED";
+            case UNISSUED: return "UNISSUED";
+            default: return "TERMINATED";
+        }
+    }
+
+    private static int lifecycleColor(SmartCard c) {
+        switch (c.status) {
+            case ACTIVE: return expiringSoon(c) ? R.color.sl_amber : R.color.sl_green_text;
+            case PIN_BLOCKED: return R.color.sl_red;
+            case EXPIRED: return R.color.sl_amber;
+            default: return R.color.sl_text_muted;
+        }
+    }
+
+    private static boolean pinBlocked(SmartCard c) { return c.status == CardStatus.PIN_BLOCKED || c.pinTriesLeft <= 0; }
+
+    private void status(LinearLayout p, SmartCard c) {
+        LinearLayout card = Steps.infoCard(p, 0);
+        card.setShowDividers(LinearLayout.SHOW_DIVIDER_NONE);
+        source(card, R.drawable.ic_memory, "JAVA CARD · GET_STATUS", R.color.sl_bg_note, R.color.sl_admin);
+        LinearLayout g = grid(card, 14);
+        LinearLayout r1 = pair(g);
+        cell(r1, "CardID", c.cardNo, R.color.sl_navy, 14, true);
+        cell(r1, "Vòng đời thẻ", lifecycle(c), lifecycleColor(c), 12, true);
+        LinearLayout r2 = pair(g);
+        boolean blocked = pinBlocked(c);
+        cell(r2, "Lần thử PIN còn lại", blocked ? "Đã khóa" : c.pinTriesLeft + "/" + LibraryRules.MAX_PIN_TRIES,
+                blocked ? R.color.sl_red : c.pinTriesLeft < LibraryRules.MAX_PIN_TRIES ? R.color.sl_amber : R.color.sl_navy, 15, false);
+        cell(r2, "Lần thử PUK còn lại", c.pukTriesLeft + "/" + LibraryRules.MAX_PUK_TRIES,
+                c.pukTriesLeft <= 2 ? R.color.sl_red : R.color.sl_navy, 15, false);
+
+        source(card, R.drawable.ic_database, "BACKEND · MYSQL (tra theo CardID)", R.color.sl_bg_note, R.color.sl_blue);
+        ItemEntityBinding e = Steps.entity(card);
+        e.getRoot().setElevation(0);
+        e.getRoot().setBackground(null);
+        Entity.avatar(e, c.initials(), false);
+        Entity.text(e, c.holderName == null ? "Thẻ trắng — chưa phát hành" : c.holderName,
+                c.studentCode == null ? "Chưa gán bạn đọc" : "MSSV " + c.studentCode, true);
+        Ui.slideIn(card, 0);
+    }
+
+    /** Trước khi xác thực PIN: không hiển thị dữ liệu bảo vệ như thể đã đọc từ applet. */
+    private void locked(LinearLayout p, SmartCard c) {
+        LinearLayout box = new LinearLayout(requireContext());
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setBackgroundResource(R.drawable.bg_dashed_box);
+        int pad = Ui.dp(requireContext(), 14);
+        box.setPadding(pad, pad, pad, pad);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(requireContext(), 12);
+        p.addView(box, lp);
+
+        ImageView ic = new ImageView(requireContext());
+        ic.setImageResource(R.drawable.ic_lock);
+        ic.setImageTintList(ColorStateList.valueOf(Ui.color(requireContext(), R.color.sl_admin)));
+        box.addView(ic, new LinearLayout.LayoutParams(Ui.dp(requireContext(), 28), Ui.dp(requireContext(), 28)));
+        TextView t = center(box, "Sách đang mượn, số dư, nợ và hồ sơ mã hóa trên thẻ chỉ được đọc sau khi chủ thẻ xác thực PIN.", 12, R.color.sl_text_body, false);
+        t.setPadding(0, Ui.dp(requireContext(), 8), 0, Ui.dp(requireContext(), 10));
+        t.setLineSpacing(0, 1.3f);
+
+        if (Boolean.TRUE.equals(dev.reading().getValue())) {
+            box.addView(spinner());
+            center(box, "CardGateway đang đọc dữ liệu bảo vệ…", 13, R.color.sl_navy, true).setPadding(0, Ui.dp(requireContext(), 8), 0, 0);
+            return;
+        }
+        boolean blocked = pinBlocked(c);
+        boolean usable = c.status == CardStatus.ACTIVE || c.status == CardStatus.EXPIRED;
+        LinearLayout r = new LinearLayout(requireContext());
+        box.addView(r, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        MaterialButton unlock = button(r, "Xác thực PIN để xem dữ liệu trên thẻ", true, 1, v ->
+                PinSheet.show(this, c.id, "Xác thực PIN để đọc dữ liệu trên thẻ", c.holderName, new PinSheet.Listener() {
+                    @Override public void onVerified(String token) { dev.readProtected(token); }
+
+                    @Override public void onBlocked() { go(R.id.puk, args("id", c.id)); }
+                }));
+        unlock.setEnabled(usable && !blocked);
+        if (blocked) {
+            TextView n = center(box, "PIN đã bị khóa · cần mở khóa bằng PUK ›", 12, R.color.sl_red, true);
+            n.setPadding(0, Ui.dp(requireContext(), 10), 0, 0);
+            n.setOnClickListener(v -> go(R.id.puk, args("id", c.id)));
+        } else if (!usable) {
+            center(box, "Thẻ " + c.status.label.toLowerCase() + " · không thể đọc dữ liệu bảo vệ", 12, R.color.sl_red, true)
+                    .setPadding(0, Ui.dp(requireContext(), 10), 0, 0);
+        }
+    }
+
+    /** Sau khi PIN đúng: dữ liệu đọc từ chip, mở ra bằng hiệu ứng giãn chiều cao + mờ dần. */
+    private void secured(LinearLayout p, CardProtectedData d) {
+        SmartCard c = d.card;
+        LinearLayout card = Steps.infoCard(p, 12);
+        card.setShowDividers(LinearLayout.SHOW_DIVIDER_NONE);
+        source(card, R.drawable.ic_lock_open, "TRÊN THẺ · ĐỌC SAU XÁC THỰC PIN", R.color.sl_ok_soft, R.color.sl_green_dark);
+        LinearLayout money = pair(grid(card, 4));
+        cell(money, "Số dư trên thẻ", Fmt.money(c.balance), R.color.sl_green_text, 20, false);
+        cell(money, "Nợ phạt", Fmt.money(c.debt), c.debt > LibraryRules.DEBT_LIMIT ? R.color.sl_red : R.color.sl_navy, 20, false);
+
+        int h = Ui.dp(requireContext(), 16);
+        TextView head = new TextView(requireContext());
+        head.setText("Sách đang mượn (" + d.books.size() + "/" + LibraryRules.MAX_LOANS + ")");
+        head.setTextSize(12);
+        head.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        head.setTextColor(Ui.color(requireContext(), R.color.sl_navy));
+        head.setPadding(h, Ui.dp(requireContext(), 8), h, Ui.dp(requireContext(), 2));
+        card.addView(head);
+        if (d.books.isEmpty()) {
+            TextView none = new TextView(requireContext());
+            none.setText("Không có sách nào ghi trên thẻ");
+            none.setTextSize(12);
+            none.setTextColor(Ui.color(requireContext(), R.color.sl_text_muted));
+            none.setPadding(h, Ui.dp(requireContext(), 6), h, Ui.dp(requireContext(), 6));
+            card.addView(none);
+        }
+        for (BookCopy bk : d.books) bookRow(card, bk);
+
+        LinearLayout info = new LinearLayout(requireContext());
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setDividerDrawable(requireContext().getDrawable(R.drawable.divider));
+        info.setShowDividers(LinearLayout.SHOW_DIVIDER_BEGINNING | LinearLayout.SHOW_DIVIDER_MIDDLE);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ilp.topMargin = Ui.dp(requireContext(), 6);
+        card.addView(info, ilp);
+        Rows.add(info, "Hồ sơ mã hóa", "Đã giải mã · " + (TextUtils.isEmpty(c.faculty) ? "—" : c.faculty));
+        Rows.add(info, "Hạn sử dụng", Fmt.date(c.expiresAt), c.status == CardStatus.EXPIRED || expiringSoon(c) ? R.color.sl_amber : 0, false);
+        Rows.mono(info, "Counter giao dịch", Fmt.counter(c.counter));
+        Rows.add(info, "Lịch sử trên thẻ", c.history.size() + "/" + LibraryRules.MAX_CARD_HISTORY + " bản ghi");
+        if (c.hasMismatch()) {
+            Steps.note(p, "Counter trên thẻ " + Fmt.counter(c.counter) + " khác nhật ký Backend " + Fmt.counter(c.journalCounter)
+                    + " — kiểm tra tại Trung tâm đối soát.", Steps.Tone.AMBER).setOnClickListener(v -> go(R.id.recon));
+        }
+        if (revealed != d.readAt) {
+            revealed = d.readAt;
+            reveal(card);
+        }
+    }
+
+    private void bookRow(LinearLayout parent, BookCopy bk) {
+        LinearLayout r = new LinearLayout(requireContext());
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        int h = Ui.dp(requireContext(), 16), v = Ui.dp(requireContext(), 7);
+        r.setPadding(h, v, h, v);
+        View cover = new View(requireContext());
+        cover.setBackgroundResource(R.drawable.bg_round4);
+        Ui.tint(cover, bk.coverBg);
+        r.addView(cover, new LinearLayout.LayoutParams(Ui.dp(requireContext(), 24), Ui.dp(requireContext(), 34)));
+        TextView t = new TextView(requireContext());
+        t.setText(bk.bookTitle);
+        t.setTextSize(13);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setTextColor(Ui.color(requireContext(), R.color.sl_navy));
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        tl.setMarginStart(Ui.dp(requireContext(), 10));
+        tl.setMarginEnd(Ui.dp(requireContext(), 8));
+        r.addView(t, tl);
+        TextView id = new TextView(requireContext());
+        id.setText(bk.id);
+        id.setTextSize(11);
+        id.setTypeface(Typeface.MONOSPACE);
+        id.setTextColor(Ui.color(requireContext(), R.color.sl_text_muted));
+        r.addView(id);
+        parent.addView(r);
+    }
+
+    /** Giãn chiều cao 0 → đủ (450ms), mờ dần và trượt xuống 8dp. */
+    private void reveal(View v) {
+        int w = b.rdPanel.getWidth() - b.rdPanel.getPaddingLeft() - b.rdPanel.getPaddingRight();
+        if (w <= 0) return;
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int target = v.getMeasuredHeight();
+        ViewGroup.LayoutParams lp = v.getLayoutParams();
+        lp.height = 0;
+        v.setLayoutParams(lp);
+        v.setAlpha(0f);
+        v.setTranslationY(-Ui.dp(requireContext(), 8));
+        ValueAnimator grow = ValueAnimator.ofInt(0, target);
+        grow.setDuration(450);
+        grow.setInterpolator(new FastOutSlowInInterpolator());
+        grow.addUpdateListener(a -> {
+            ViewGroup.LayoutParams l = v.getLayoutParams();
+            l.height = (int) a.getAnimatedValue();
+            v.setLayoutParams(l);
+        });
+        grow.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator a) {
+                ViewGroup.LayoutParams l = v.getLayoutParams();
+                l.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                v.setLayoutParams(l);
+            }
+        });
+        grow.start();
+        v.animate().alpha(1f).translationY(0).setStartDelay(120).setDuration(350).setInterpolator(new FastOutSlowInInterpolator()).start();
+    }
+
+    /** Chú thích đường đi dữ liệu theo kiến trúc hệ thống. */
+    private void arch(LinearLayout p) {
+        TextView t = center(p, "Android → REST → CardGateway → Java Card Simulator", 10, R.color.sl_text_muted, false);
+        t.setTypeface(Typeface.MONOSPACE);
+        t.setPadding(0, Ui.dp(requireContext(), 12), 0, 0);
     }
 
     @Override

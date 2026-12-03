@@ -52,7 +52,7 @@ public class MyCardFragment extends BaseFragment {
         cardView.enableExpand();
         p.addView(cardView);
         Ui.pop(cardView, 0);
-        Steps.caption(p, "Thông tin đồng bộ từ máy chủ thư viện (Backend). Ứng dụng không đọc trực tiếp thẻ thông minh và không thay thế thẻ vật lý khi mượn/trả.")
+        Steps.caption(p, "Dữ liệu đồng bộ từ hệ thống thư viện (Backend/MySQL), không đọc trực tiếp từ chip. Không thay thế thẻ vật lý khi mượn/trả.")
                 .setGravity(android.view.Gravity.CENTER);
         ((LinearLayout.LayoutParams) p.getChildAt(1).getLayoutParams()).topMargin = Ui.dp(requireContext(), 10);
         android.widget.TextView sec = Steps.section(p, "Bảo mật & trạng thái thẻ");

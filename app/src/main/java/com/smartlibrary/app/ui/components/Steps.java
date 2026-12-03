@@ -19,7 +19,7 @@ import com.smartlibrary.app.utils.Ui;
 
 /** Khối dựng nội dung cho các bước wizard và màn hình chi tiết. */
 public final class Steps {
-    public enum Tone { GRAY, AMBER, RED, GREEN, ADMIN }
+    public enum Tone { GRAY, AMBER, RED, GREEN, ADMIN, BLUE }
 
     private Steps() {}
 
@@ -79,6 +79,7 @@ public final class Steps {
             case RED: bg = R.color.sl_red_soft; fg = R.color.sl_red_dark; icon = R.drawable.ic_error; break;
             case GREEN: bg = R.color.sl_ok_soft; fg = R.color.sl_green_dark; icon = R.drawable.ic_check_circle; break;
             case ADMIN: bg = R.color.sl_admin_soft; fg = R.color.sl_admin; icon = R.drawable.ic_verified; break;
+            case BLUE: bg = R.color.sl_blue_soft; fg = R.color.sl_blue_dark; icon = R.drawable.ic_database; break;
             default: bg = R.color.sl_bg_gray; fg = R.color.sl_text_body; icon = 0;
         }
         Ui.tint(t, Ui.color(c, bg));

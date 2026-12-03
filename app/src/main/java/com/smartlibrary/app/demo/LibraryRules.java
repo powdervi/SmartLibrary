@@ -20,6 +20,10 @@ public final class LibraryRules {
     public static final long MAX_BALANCE = 5_000_000;
     public static final long MIN_TOP_UP = 10_000;
     public static final int MAX_CARD_HISTORY = 30;
+    /** Giới hạn ảnh gốc ở mức giao diện demo. */
+    public static final long MAX_SOURCE_PHOTO_BYTES = 2L * 1024 * 1024;
+    /** Kích thước tối đa của ảnh JPEG ghi lên chip. */
+    public static final int MAX_CARD_PHOTO_BYTES = 3072;
 
     private LibraryRules() {}
 

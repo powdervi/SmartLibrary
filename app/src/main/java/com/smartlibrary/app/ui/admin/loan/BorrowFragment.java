@@ -119,6 +119,7 @@ public class BorrowFragment extends WizardFragment {
             }
             case 2:
                 Steps.caption(p, "Backend kiểm tra điều kiện mượn của thẻ " + card.cardNo);
+                Steps.note(p, "Kiểm tra theo dữ liệu Backend/MySQL. Thẻ xác nhận lại số dư, nợ và counter sau khi xác thực PIN.", Steps.Tone.BLUE);
                 wz.primary("Đang kiểm tra…", false, null);
                 lvm.checkEligibility(card.id);
                 break;

@@ -40,6 +40,11 @@
     <color name="sl_amber_soft">#FDF3E2</color>
     <color name="sl_ok_soft">#E6F5EC</color>
     <color name="sl_blue">#3B6FB6</color>
+    <color name="sl_blue_soft">#E8EFF8</color>
+    <color name="sl_blue_dark">#1E3F73</color>
+    <color name="sl_dash">#C9D3CD</color>
+    <color name="sl_dash_dark">#9FB3AB</color>
+    <color name="sl_disabled">#B9C7C1</color>
     <!-- Trung tính -->
     <color name="sl_bg_admin">#F5F7F6</color>
     <color name="sl_bg_note">#F4F7F5</color>

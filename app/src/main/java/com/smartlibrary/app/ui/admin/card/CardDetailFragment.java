@@ -37,6 +37,10 @@ public class CardDetailFragment extends BaseFragment {
     private CardViewModel vm;
     private SmartCardView cardView;
     private boolean entered;
+    /** Lần cuối đọc hồ sơ trực tiếp từ chip trong phiên này (0 = đang hiển thị dữ liệu MySQL). */
+    private long chipReadAt;
+    private boolean chipMatches;
+    private boolean readingChip;
 
     @Nullable
     @Override
@@ -65,8 +69,21 @@ public class CardDetailFragment extends BaseFragment {
             if (r.isOk()) toast("Đã thu hồi thẻ · " + r.data.detail);
             else error(r.message);
         });
+        vm.securedResult().observe(getViewLifecycleOwner(), e -> {
+            Result<com.smartlibrary.app.model.CardProtectedData> r = e.take();
+            if (r == null) return;
+            readingChip = false;
+            if (!r.isOk()) { error(r.message); return; }
+            chipReadAt = r.data.readAt;
+            chipMatches = !r.data.card.hasMismatch();
+            toast("Đã đọc hồ sơ từ thẻ");
+            vm.get(id);
+        });
         vm.busy().observe(getViewLifecycleOwner(), busy -> {
-            if (busy) { b.scrollProc.procTitle.setText("Đang ghi trạng thái thu hồi…"); Ui.fadeIn(b.scrollProc.getRoot()); }
+            if (busy) {
+                b.scrollProc.procTitle.setText(readingChip ? "CardGateway đang đọc hồ sơ từ thẻ…" : "Đang ghi trạng thái thu hồi…");
+                Ui.fadeIn(b.scrollProc.getRoot());
+            }
             else b.scrollProc.getRoot().setVisibility(View.GONE);
         });
         observeData(() -> vm.get(id));
@@ -129,8 +146,15 @@ public class CardDetailFragment extends BaseFragment {
             action(g, R.drawable.ic_wallet, "Nạp / Phạt", live && !blocked, v -> go(R.id.finance, args("card", id)));
         }
         LinearLayout readRow = Steps.infoCard(p, 16);
-        com.smartlibrary.app.databinding.ItemMenuBinding m = com.smartlibrary.app.ui.components.MenuRows.link(readRow, R.drawable.ic_contactless,
-                "Đồng bộ lần cuối " + Fmt.time(c.lastSyncAt), false, v -> { vm.get(id); toast("Đã yêu cầu Backend đọc lại thẻ (mô phỏng)"); });
+        boolean canRead = (c.status == CardStatus.ACTIVE || c.status == CardStatus.EXPIRED) && c.pinTriesLeft > 0;
+        String readLabel = chipReadAt == 0 ? "Đang hiển thị dữ liệu Backend/MySQL"
+                : "Đã đọc từ thẻ lúc " + Fmt.time(chipReadAt) + (chipMatches ? " · khớp nhật ký" : " · lệch nhật ký");
+        com.smartlibrary.app.databinding.ItemMenuBinding m = com.smartlibrary.app.ui.components.MenuRows.link(readRow,
+                chipReadAt == 0 ? R.drawable.ic_database : R.drawable.ic_contactless, readLabel, false, v -> {
+                    if (!canRead) { toast("Không thể đọc thẻ: " + (c.pinTriesLeft <= 0 ? "PIN đã bị khóa" : "thẻ " + c.status.label.toLowerCase())); return; }
+                    com.smartlibrary.app.ui.components.PinSheet.show(this, id, "Xác thực PIN để đọc hồ sơ trên thẻ", c.holderName,
+                            token -> { readingChip = true; vm.readProtected(id, token); });
+                });
         m.mLabel.setTextSize(12);
         m.mValue.setVisibility(View.VISIBLE);
         m.mValue.setText("Đọc từ thẻ");

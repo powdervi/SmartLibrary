@@ -1,6 +1,7 @@
 package com.smartlibrary.app.repository.mock;
 
 import com.smartlibrary.app.demo.MockBackend;
+import com.smartlibrary.app.model.CardProtectedData;
 import com.smartlibrary.app.model.LibraryTransaction;
 import com.smartlibrary.app.model.SmartCard;
 import com.smartlibrary.app.repository.CardRepository;
@@ -39,8 +40,8 @@ public class MockCardRepository implements CardRepository {
     }
 
     @Override
-    public void renew(String id, String puk, int months, RepoCallback<LibraryTransaction> cb) {
-        MockExecutor.write(() -> be.renewCard(id, puk, months), cb);
+    public void renew(String id, String puk, long newExpiry, RepoCallback<LibraryTransaction> cb) {
+        MockExecutor.write(() -> be.renewCard(id, puk, newExpiry), cb);
     }
 
     @Override public void revoke(String id, String reason, RepoCallback<LibraryTransaction> cb) { MockExecutor.write(() -> be.revokeCard(id, reason), cb); }
@@ -51,7 +52,12 @@ public class MockCardRepository implements CardRepository {
     }
 
     @Override
-    public void updatePhoto(String id, String token, String uri, RepoCallback<LibraryTransaction> cb) {
-        MockExecutor.write(() -> be.updatePhoto(id, token, uri), cb);
+    public void updatePhoto(String id, String token, String uri, int bytes, RepoCallback<LibraryTransaction> cb) {
+        MockExecutor.write(() -> be.updatePhoto(id, token, uri, bytes), cb);
+    }
+
+    @Override
+    public void readProtected(String id, String token, RepoCallback<CardProtectedData> cb) {
+        MockExecutor.write(() -> be.readProtectedData(id, token), cb);
     }
 }
