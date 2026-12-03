@@ -90,12 +90,21 @@ public final class RepositoryProvider {
         return cardPin;
     }
 
+    private static CardIssueRepository cardIssue;
+
     /**
-     * M2 — ISSUE_CARD. Contract M2 DRAFT có {@code POST /cards/issue} nhưng D2/D3/D5/D10 CHƯA được Project
-     * Lead duyệt → KHÔNG tích hợp; null → nút phát hành bị khoá ở Remote.
+     * M2 v1.0 APPROVED §1–2 (Backend 6ca55a2) — ISSUE_CARD + reconcile. Cờ {@code smartlib.remoteCardIssue}
+     * (cần Card Session Remote). null → nút phát hành bị khoá ở Remote.
      */
     @androidx.annotation.Nullable
-    public static CardIssueRepository cardIssue() { return null; }
+    public static synchronized CardIssueRepository cardIssue() {
+        if (!ApiConfig.REMOTE_CARD_ISSUE) return null;
+        if (cardIssue == null) {
+            cardIssue = new com.smartlibrary.app.repository.remote.RemoteCardIssueRepository(ApiClient.service(),
+                    new RemoteCalls(RepositoryProvider::onSessionRejected));
+        }
+        return cardIssue;
+    }
 
     private static ReaderRepository demoReaders;
 

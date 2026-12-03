@@ -21,12 +21,14 @@ public final class SessionManager {
 
     public void start(UserAccount u) { user = u; }
 
-    public void end() { user = null; }
+    /** Đăng xuất: xoá cả PIN/PUK của các lần phát hành đang giữ trong RAM. */
+    public void end() { user = null; com.smartlibrary.app.viewmodel.IssueRegistry.get().wipeSecrets(); }
 
     /** Phiên bị Backend từ chối (ví dụ tài khoản vừa bị khóa): xóa phiên và báo cho UI. */
     public void expire() {
         boolean had = user != null;
         user = null;
+        com.smartlibrary.app.viewmodel.IssueRegistry.get().wipeSecrets();
         ExpiryListener l = expiryListener;
         if (had && l != null) l.onSessionExpired();
     }

@@ -14,10 +14,12 @@ import com.smartlibrary.app.R;
 import com.smartlibrary.app.model.CardSession;
 import com.smartlibrary.app.model.ChipStatus;
 import com.smartlibrary.app.model.IssuedCard;
+import com.smartlibrary.app.model.OneTimeSecret;
 import com.smartlibrary.app.model.Reader;
 import com.smartlibrary.app.model.Result;
 import com.smartlibrary.app.repository.CardIssueRepository;
 import com.smartlibrary.app.repository.RepositoryProvider;
+import com.smartlibrary.app.repository.remote.RemoteCalls;
 import com.smartlibrary.app.ui.admin.WizardFragment;
 import com.smartlibrary.app.ui.components.Dialogs;
 import com.smartlibrary.app.ui.components.Forms;
@@ -27,61 +29,98 @@ import com.smartlibrary.app.ui.components.Rows;
 import com.smartlibrary.app.ui.components.Steps;
 import com.smartlibrary.app.ui.components.Wizard;
 import com.smartlibrary.app.utils.Fmt;
+import com.smartlibrary.app.utils.PrefsPendingIssueStore;
 import com.smartlibrary.app.viewmodel.CardSessionLifecycle;
 import com.smartlibrary.app.viewmodel.IssueCardDraft;
 import com.smartlibrary.app.viewmodel.IssueCardDraft.Problem;
+import com.smartlibrary.app.viewmodel.IssueFlow;
+import com.smartlibrary.app.viewmodel.IssueRegistry;
 import com.smartlibrary.app.viewmodel.PatronViewModel;
 
 import java.util.Arrays;
-import java.util.Calendar;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 
 /**
- * Phát hành thẻ qua Backend thật (M2, Master Spec §9.3): Hồ sơ sinh viên → Đầu đọc (thẻ BLANK trong
- * Card Session đang mở) → PIN ban đầu → Xác nhận → Kết quả (+ PUK một lần nếu Backend trả).
- * <p><b>CHỜ HỢP ĐỒNG M2:</b> {@link RepositoryProvider#cardIssue()} = null → bước Xác nhận khoá nút,
- * không gửi ISSUE_CARD. Kết quả UNKNOWN không tự gửi lại (chuyển đối soát).</p>
+ * Phát hành thẻ qua Backend thật — REST M2 v1.0 APPROVED §1, §2, §5 (Backend 6ca55a2), Master Spec v1.1 §9.3:
+ * Hồ sơ sinh viên → Đầu đọc (thẻ BLANK) → PIN (sinh viên nhập) → PUK của thủ thư → Xác nhận → Kết quả.
+ * <ul>
+ *   <li>PUK do app sinh ({@code SecureRandom}, 8 số) và hiển thị cho thủ thư TRƯỚC khi gửi; chỉ gửi sau khi thủ thư
+ *   xác nhận đã lưu. Response không có PUK.</li>
+ *   <li>Một {@link IssueFlow} cho mỗi lần phát hành (key + PUK cố định). Không tự gửi lại; "Gửi lại yêu cầu cũ" dùng
+ *   cùng key + cùng body. UNKNOWN → khoá, chỉ đối soát.</li>
+ *   <li>Flow sống trong {@link IssueRegistry} (RAM) nên rời màn hình không mất khả năng retry/đối soát.</li>
+ * </ul>
  */
 public class RemoteIssueCardFragment extends WizardFragment {
-    private static final String[] STEPS = {"Sinh viên", "Đầu đọc & thẻ trắng", "PIN ban đầu", "Xác nhận", "Kết quả"};
+    private static final String[] STEPS = {"Sinh viên", "Đầu đọc & thẻ trắng", "PIN sinh viên", "PUK của thủ thư", "Xác nhận", "Kết quả"};
     private static final String[] TERMS = {"1 năm", "2 năm", "4 năm"};
+    private static final int RESULT = 5;
 
     private final IssueCardDraft draft = new IssueCardDraft();
     @Nullable private final CardIssueRepository repo = RepositoryProvider.cardIssue();
+    private final IssueRegistry registry = IssueRegistry.get();
     private String studentError;
     private int years = 4;
     @Nullable private char[] pinFirst;
-    private boolean submitted;
+    @Nullable private IssueFlow flow;
     @Nullable private PukOnce pukView;
+    @Nullable private CardSession current;
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle s) {
+        registry.attachStore(new PrefsPendingIssueStore(requireContext()));
         wz = new Wizard(b, "Phát hành thẻ", STEPS, v -> {
             int st = wz.step();
-            if (st <= 0 || st == 4) back(); else step(st - 1);
+            if (st <= 0 || st == RESULT) leave();
+            else if (st == 3) { cancelFlow(); step(2); }
+            else step(st - 1);
         });
-        draft.setExpiresOn(expiry());
+        draft.setValidityYears(years);
         PatronViewModel pvm = new ViewModelProvider(this).get(PatronViewModel.class);
         pvm.reader.observe(getViewLifecycleOwner(), r -> {
             if (r == null) return;
-            if (r.isOk()) { draft.setStudent(r.data); studentError = null; }
+            if (r.isOk()) { draft.setStudent(r.data); studentError = null; attachExisting(); }
             else studentError = r.message;
-            if (wz.step() <= 0) step(0);
+            if (wz.step() <= 0 && flow == null) step(0);
         });
         device().remoteSession().observe(getViewLifecycleOwner(), l -> {
-            draft.setSession(l != null && l.phase() == CardSessionLifecycle.Phase.CONNECTED ? l.session() : null);
+            current = l != null && l.phase() == CardSessionLifecycle.Phase.CONNECTED ? l.session() : null;
+            draft.setSession(current);
             int st = wz.step();
-            if (!submitted && (st == 1 || st == 3)) step(st);
+            if (st == 1 || st == 4) step(st);
+            else if (st == RESULT && flow != null && !flow.isBusy()) result();
         });
         step(0);
         pvm.get(arg("id"));
     }
 
-    private String expiry() {
-        Calendar c = Calendar.getInstance();
-        c.add(Calendar.YEAR, years);
-        return String.format(Locale.US, "%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
+    private long studentId() {
+        Reader st = draft.student();
+        try {
+            return st == null ? -1 : Long.parseLong(st.id);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /** Sinh viên đã có lần phát hành chưa kết thúc (RAM hoặc dấu vết sau khi app bị đóng) → vào thẳng Kết quả. */
+    private void attachExisting() {
+        long id = studentId();
+        if (id <= 0 || flow != null) return;
+        IssueFlow f = registry.find(id);
+        if (f == null) return;
+        if (f.blocksNewIssue()) {
+            bind(f);
+            result();
+        } else {
+            registry.forget(id);
+        }
+    }
+
+    private void bind(IssueFlow f) {
+        flow = f;
+        f.setListener(x -> { if (b != null && wz.step() == RESULT) result(); else if (b != null && wz.step() == 3) step(3); });
     }
 
     private void step(int i) {
@@ -91,7 +130,8 @@ public class RemoteIssueCardFragment extends WizardFragment {
             case 0: stepStudent(p); break;
             case 1: stepReader(p); break;
             case 2: stepPin(p); break;
-            case 3: stepConfirm(p); break;
+            case 3: stepPuk(p); break;
+            case 4: stepConfirm(p); break;
             default: break;
         }
     }
@@ -101,7 +141,7 @@ public class RemoteIssueCardFragment extends WizardFragment {
         Reader st = draft.student();
         if (studentError != null) {
             Steps.note(p, studentError, Steps.Tone.RED);
-            wz.primary("Đóng", true, v -> back());
+            wz.primary("Đóng", true, v -> leave());
             return;
         }
         if (st == null) {
@@ -112,14 +152,15 @@ public class RemoteIssueCardFragment extends WizardFragment {
         LinearLayout rows = Steps.infoCard(p, 0);
         Rows.mono(rows, "MSSV", st.studentCode);
         Rows.add(rows, "Họ và tên", st.fullName);
-        Rows.add(rows, "Ngày sinh", Fmt.isoDate(st.dateOfBirth));
+        Rows.add(rows, "Ngày sinh", st.dateOfBirth == null ? "— (bắt buộc)" : Fmt.isoDate(st.dateOfBirth));
         Rows.add(rows, "Lớp / Khoa", st.classDepartment == null ? "—" : st.classDepartment);
-        List<Problem> pr = draft.problems();
-        boolean codeOk = !pr.contains(Problem.STUDENT_CODE_INVALID);
-        if (!codeOk) Steps.note(p, IssueCardDraft.message(Problem.STUDENT_CODE_INVALID), Steps.Tone.RED);
-        for (String w : draft.warnings()) Steps.note(p, w, Steps.Tone.AMBER);
-        Steps.note(p, "Backend kiểm tra sinh viên chưa có thẻ đang hoạt động khi phát hành (Spec §9.3).", Steps.Tone.GRAY);
-        wz.primary("Tiếp tục", codeOk, v -> step(1));
+        Rows.add(rows, "Dung lượng trên thẻ", "Họ tên " + IssueCardDraft.utf8Bytes(st.fullName) + "/" + IssueCardDraft.FULL_NAME_BYTES
+                + " byte · Lớp/Khoa " + IssueCardDraft.utf8Bytes(st.classDepartment) + "/" + IssueCardDraft.CLASS_DEPARTMENT_BYTES + " byte");
+        List<Problem> pr = draft.profileProblems();
+        for (Problem x : pr) Steps.note(p, IssueCardDraft.message(x), Steps.Tone.RED);
+        if (!pr.isEmpty()) Steps.note(p, "Sửa hồ sơ sinh viên trước khi phát hành. Ứng dụng và Backend không tự cắt dữ liệu.", Steps.Tone.GRAY);
+        else Steps.note(p, "Backend kiểm tra lại hồ sơ và việc sinh viên chưa có thẻ hiện hành khi phát hành.", Steps.Tone.GRAY);
+        wz.primary("Tiếp tục", pr.isEmpty(), v -> step(1));
     }
 
     // ---------- 1. Đầu đọc & thẻ trắng ----------
@@ -134,30 +175,34 @@ public class RemoteIssueCardFragment extends WizardFragment {
         LinearLayout rows = Steps.infoCard(p, 0);
         Rows.add(rows, "Đầu đọc", s.readerName == null ? "—" : s.readerName);
         Rows.mono(rows, "CardUID", s.status.cardUid);
-        Rows.add(rows, "Applet State", s.status.appletState, ChipStatus.BLANK.equals(s.status.appletState) ? R.color.sl_green_text : R.color.sl_red, true);
         boolean blank = ChipStatus.BLANK.equals(s.status.appletState);
+        Rows.add(rows, "Applet State", s.status.appletState, blank ? R.color.sl_green_text : R.color.sl_red, true);
         if (!blank) Steps.note(p, IssueCardDraft.message(Problem.CARD_NOT_BLANK), Steps.Tone.RED);
-        else Steps.note(p, "Thẻ trắng hợp lệ. Giữ thẻ trong đầu đọc tới khi phát hành xong.", Steps.Tone.GREEN);
-        Steps.caption(p, "Hạn sử dụng thẻ");
+        else Steps.note(p, "Thẻ trắng hợp lệ. CardID do Backend sinh khi phát hành. Giữ thẻ trong đầu đọc tới khi xong.", Steps.Tone.GREEN);
+        Steps.caption(p, "Hạn sử dụng thẻ (tối đa " + IssueCardDraft.MAX_VALIDITY_YEARS + " năm, giờ Việt Nam)");
         ChipGroup tg = Forms.chips(p, TERMS, years + " năm");
         tg.setOnCheckedStateChangeListener((g, ids) -> {
             String x = Forms.checked(g);
-            if (x != null) { years = Integer.parseInt(x.substring(0, 1)); draft.setExpiresOn(expiry()); }
+            if (x != null) { years = Integer.parseInt(x.substring(0, 1)); draft.setValidityYears(years); step(1); }
         });
-        wz.primary("Tiếp tục", blank, v -> step(2));
+        Rows.add(Steps.infoCard(p, 8), "Hạn thẻ", Fmt.isoDate(draft.expiresOn()));
+        boolean expOk = draft.isValidExpiry(draft.expiresOn());
+        if (!expOk) Steps.note(p, IssueCardDraft.message(Problem.EXPIRY_INVALID), Steps.Tone.RED);
+        wz.primary("Tiếp tục", blank && expOk, v -> step(2));
         wz.secondary("Mở Đầu đọc", v -> go(R.id.reader));
     }
 
-    // ---------- 2. PIN ban đầu ----------
+    // ---------- 2. PIN (sinh viên nhập) ----------
     private void stepPin(LinearLayout p) {
         if (draft.hasPin() && !draft.problems().contains(Problem.PIN_MISMATCH)) {
-            Steps.note(p, "PIN đã được thiết lập. PIN chỉ gửi tới Backend khi phát hành, không lưu trên thiết bị.", Steps.Tone.GREEN);
+            Steps.note(p, "Sinh viên đã đặt PIN. PIN chỉ gửi tới Backend khi phát hành, không lưu trên thiết bị.", Steps.Tone.GREEN);
             wz.primary("Tiếp tục", true, v -> step(3));
             wz.secondary("Nhập lại PIN", v -> { draft.clearPin(); wipeFirst(); step(2); });
             return;
         }
         boolean confirm = pinFirst != null;
-        PinPadView pad = Steps.pinPad(p, confirm ? "Nhập lại PIN để xác nhận" : "Sinh viên tự nhập PIN ban đầu (4–6 chữ số)", null, 6);
+        PinPadView pad = Steps.pinPad(p, confirm ? "Sinh viên nhập lại PIN để xác nhận" : "Sinh viên tự đặt PIN (4–6 chữ số)",
+                "Thủ thư không hỏi, không ghi lại PIN", 6);
         pad.setHint("Không chia sẻ PIN với người khác");
         pad.setListener(n -> wz.enablePrimary(n >= 4));
         wz.primary(confirm ? "Xác nhận PIN" : "Tiếp tục", false, v -> {
@@ -181,81 +226,257 @@ public class RemoteIssueCardFragment extends WizardFragment {
 
     private void wipeFirst() { if (pinFirst != null) Arrays.fill(pinFirst, '\0'); pinFirst = null; }
 
-    // ---------- 3. Xác nhận ----------
+    // ---------- 3. PUK của thủ thư ----------
+    private void stepPuk(LinearLayout p) {
+        if (repo == null) {
+            Steps.note(p, "Phát hành qua Backend đang tắt (smartlib.remoteCardIssue=false). Không gửi ISSUE_CARD.", Steps.Tone.AMBER);
+            wz.primary("Tiếp tục", false, null);
+            return;
+        }
+        if (flow == null) {
+            IssueCardDraft.Command cmd = draft.build();
+            if (cmd == null) {
+                for (Problem x : draft.problems()) Steps.note(p, IssueCardDraft.message(x), Steps.Tone.RED);
+                wz.primary("Tiếp tục", false, null);
+                return;
+            }
+            IssueFlow f = registry.start(cmd); // PIN chuyển vào flow; sinh key + PUK đúng một lần
+            draft.clearPin();
+            if (f == null) {
+                Steps.note(p, "Sinh viên này đang có lần phát hành chưa có kết quả cuối. Không tạo lần phát hành mới.", Steps.Tone.RED);
+                wz.primary("Xem lần phát hành", true, v -> { attachExisting(); if (flow != null) result(); });
+                return;
+            }
+            bind(f);
+        }
+        Steps.note(p, "PUK thuộc quyền quản lý của thủ thư (không giao cho sinh viên). Dùng để mở khoá khi sinh viên "
+                + "nhập sai PIN 3 lần và để gia hạn thẻ về sau.", Steps.Tone.GRAY);
+        OneTimeSecret shown = flow.pukForDisplay();
+        if (shown != null) {
+            if (pukView != null) pukView.dispose();
+            pukView = PukOnce.show(requireActivity(), p, shown, () -> {
+                pukView = null;
+                if (flow != null) flow.acknowledgePuk();
+            });
+        } else if (flow.isPukAcknowledged()) {
+            Steps.note(p, "Thủ thư đã xác nhận lưu PUK. PUK không hiển thị lại.", Steps.Tone.GREEN);
+        }
+        wz.primary("Tiếp tục", flow.isPukAcknowledged(), v -> step(4));
+    }
+
+    // ---------- 4. Xác nhận ----------
     private void stepConfirm(LinearLayout p) {
         Reader st = draft.student();
-        CardSession s = draft.session();
+        IssueFlow f = flow;
+        if (f == null || repo == null) { step(3); return; }
         LinearLayout rows = Steps.infoCard(p, 0);
         Rows.add(rows, "Sinh viên", st == null ? "—" : st.fullName);
         Rows.mono(rows, "MSSV", st == null ? "—" : st.studentCode);
-        Rows.add(rows, "Đầu đọc", s == null || s.readerName == null ? "—" : s.readerName);
-        Rows.mono(rows, "CardUID", s == null || s.status == null ? "—" : s.status.cardUid);
-        Rows.add(rows, "Hạn thẻ", draft.expiresOn());
-        Rows.add(rows, "PIN", draft.hasPin() ? "Đã thiết lập (ẩn)" : "Chưa có");
-        Rows.add(rows, "PUK", "Theo hợp đồng M2 · chỉ hiển thị một lần");
-        List<Problem> pr = draft.problems();
-        for (Problem x : pr) Steps.note(p, IssueCardDraft.message(x), Steps.Tone.RED);
-        for (String w : draft.warnings()) Steps.note(p, w, Steps.Tone.AMBER);
-        if (repo == null) {
-            Steps.note(p, "Chờ hợp đồng Backend M2 (POST /cards/issue — Spec §6.5 mới là ĐỀ XUẤT). "
-                    + "Ứng dụng chưa gửi ISSUE_CARD; nút phát hành bị khoá.", Steps.Tone.AMBER);
-            wz.primary("Phát hành thẻ · chờ API M2", false, null);
+        Rows.add(rows, "Đầu đọc", current == null || current.readerName == null ? "—" : current.readerName);
+        Rows.add(rows, "Hạn thẻ", Fmt.isoDate(f.expiresOn));
+        Rows.add(rows, "PIN", "Sinh viên đã đặt (ẩn)");
+        Rows.add(rows, "PUK", f.isPukAcknowledged() ? "Thủ thư đã lưu (ẩn)" : "Chưa xác nhận");
+        Rows.add(rows, "CardID", "Backend sinh khi phát hành");
+        boolean sameSession = current != null && current.sessionId.equals(f.sessionId) && current.status != null
+                && ChipStatus.BLANK.equals(current.status.appletState);
+        if (!sameSession) {
+            Steps.note(p, "Phiên đầu đọc đã thay đổi hoặc thẻ không còn BLANK. Quay lại bước PIN để làm lại với phiên hiện tại.",
+                    Steps.Tone.RED);
+            wz.primary("Phát hành thẻ", false, null);
+            wz.secondary("Làm lại từ bước PIN", v -> { cancelFlow(); step(2); });
             return;
         }
         Steps.note(p, "Không rút thẻ khỏi đầu đọc trong khi ghi. Một thẻ chỉ được phát hành một lần.", Steps.Tone.AMBER);
-        wz.primary("Phát hành thẻ", pr.isEmpty(), v -> Dialogs.confirm(requireContext(), R.drawable.ic_card, false,
+        wz.primary("Phát hành thẻ", f.canSend(), v -> Dialogs.confirm(requireContext(), R.drawable.ic_card, false,
                 "Phát hành thẻ cho " + (st == null ? "" : st.fullName) + "?",
-                "ISSUE_CARD sẽ ghi hồ sơ, PIN và PUK lên thẻ trắng. Không thể hoàn tác.",
-                "Phát hành", null, x -> submit()));
+                "ISSUE_CARD ghi hồ sơ, PIN và PUK lên thẻ trắng. Không thể hoàn tác.",
+                "Phát hành", null, x -> send()));
     }
 
-    private void submit() {
-        IssueCardDraft.Command cmd = draft.build();
-        if (cmd == null || repo == null || submitted) return;
-        submitted = true; // một lần duy nhất — không tự gửi lại
-        draft.clearPin();
-        wz.processing(true, "Đang phát hành thẻ…", "Backend ghi ISSUE_CARD · không rút thẻ");
-        repo.issue(cmd, r -> {
-            cmd.wipe();
-            if (b == null) { if (r.isOk() && r.data != null && r.data.puk != null) r.data.puk.wipe(); return; }
-            wz.processing(false, null, null);
-            result(r);
-        });
-    }
-
-    // ---------- 4. Kết quả ----------
-    private void result(Result<IssuedCard> r) {
-        LinearLayout p = wz.show(4);
-        wz.closeIcon();
-        if (r.isOk() && r.data != null) {
-            IssuedCard c = r.data;
-            Steps.success(p, "Phát hành thẻ thành công", null);
-            LinearLayout rows = Steps.infoCard(p, 12);
-            Rows.mono(rows, "CardID", String.valueOf(c.cardId));
-            Rows.mono(rows, "CardUID", c.cardUid);
-            Rows.add(rows, "Phát hành", c.issuanceStatus);
-            Rows.add(rows, "Quản lý", c.managementStatus);
-            if (c.puk != null) pukView = PukOnce.show(requireActivity(), p, c.puk, null);
-            device().refreshStatus();
-            wz.primary("Xong", true, v -> back());
-        } else if (Result.UNKNOWN_RESULT.equals(r.code)) {
-            Steps.note(p, "Chưa xác định được kết quả phát hành. KHÔNG phát hành lại. Đọc lại trạng thái thẻ ở Đầu đọc "
-                    + "và kiểm tra Trung tâm đối soát.", Steps.Tone.AMBER).setGravity(Gravity.START);
-            wz.primary("Về Đầu đọc", true, v -> goReader());
-            wz.secondary("Đối soát", v -> go(R.id.recon));
-        } else {
-            Steps.note(p, "Phát hành thất bại: " + (r.message == null ? r.code : r.message)
-                    + (r.code == null ? "" : "\nMã lỗi: " + r.code), Steps.Tone.RED);
-            wz.primary("Đóng", true, v -> back());
-            wz.secondary("Về Đầu đọc", v -> goReader());
+    private void send() {
+        IssueFlow f = flow;
+        if (f == null || repo == null) return;
+        if (!registry.send(f, repo)) {
+            toast("Đang có giao dịch phát hành/đối soát khác. Đợi kết quả.");
+            return;
         }
+        result();
+    }
+
+    // ---------- 5. Kết quả ----------
+    private void result() {
+        IssueFlow f = flow;
+        if (f == null || b == null) return;
+        LinearLayout p = wz.show(RESULT);
+        wz.closeIcon();
+        switch (f.state()) {
+            case SENDING:
+                wz.processing(true, "Đang phát hành thẻ…", "Backend ghi ISSUE_CARD · không rút thẻ");
+                return;
+            case RECONCILING:
+                wz.processing(true, "Đang đối soát…", "Backend đọc GET_STATUS · không gửi lệnh ghi");
+                return;
+            default:
+                wz.processing(false, null, null);
+        }
+        switch (f.state()) {
+            case SUCCEEDED: renderSuccess(p, f); break;
+            case RETRY_SAME: renderRetry(p, f); break;
+            case UNKNOWN: renderUnknown(p, f); break;
+            case UNVERIFIED: renderUnverified(p, f); break;
+            case FAILED: renderFailed(p, f); break;
+            default: step(3); break;
+        }
+    }
+
+    private void renderSuccess(LinearLayout p, IssueFlow f) {
+        IssuedCard c = f.issued();
+        Steps.success(p, c != null && c.isReconciled() ? "Đã xác minh: thẻ đã được phát hành" : "Phát hành thẻ thành công", null);
+        LinearLayout rows = Steps.infoCard(p, 12);
+        if (c != null) {
+            Rows.mono(rows, "CardID", c.cardUid);
+            Rows.mono(rows, "Mã thẻ (DB)", String.valueOf(c.cardId));
+            Rows.add(rows, "Phát hành / Quản lý", c.issuanceStatus + " · " + c.managementStatus);
+            Rows.add(rows, "Hạn thẻ", Fmt.isoDate(c.expiresOn));
+            Rows.mono(rows, "Giao dịch", "#" + c.operationId + " · " + c.operationStatus + (c.replayed ? " · replay" : ""));
+            if (c.chip != null) Rows.add(rows, "Thẻ", c.chip.appletState + " · PIN " + c.chip.pinTriesLeft + "/3 · PUK " + c.chip.pukTriesLeft + "/5");
+        } else {
+            Rows.add(rows, "Xác minh", "GET_STATUS: thẻ đã gắn với sinh viên này trên Backend");
+        }
+        Steps.note(p, "PUK là mã thủ thư đã lưu trước khi phát hành. Ứng dụng đã xoá PIN/PUK khỏi bộ nhớ và không hiển thị lại.",
+                Steps.Tone.GRAY);
+        device().refreshStatus();
+        wz.primary("Xong", true, v -> leave());
+    }
+
+    private void renderRetry(LinearLayout p, IssueFlow f) {
+        Steps.note(p, "Chưa nhận được kết quả phát hành" + errSuffix(f.lastError()) + "\n\nKHÔNG tạo lần phát hành mới. "
+                + "Bấm \"Gửi lại yêu cầu cũ\" để gửi đúng yêu cầu trước (cùng mã giao dịch, cùng PIN/PUK): Backend trả kết quả "
+                + "đã ghi nhận và không ghi thẻ lần hai. Giữ nguyên thẻ trong đầu đọc.", Steps.Tone.AMBER).setGravity(Gravity.START);
+        txRows(p, f);
+        wz.primary("Gửi lại yêu cầu cũ", f.canSend(), v -> send());
+        wz.secondary("Để sau", v -> leave());
+    }
+
+    private void renderUnknown(LinearLayout p, IssueFlow f) {
+        Steps.note(p, "Chưa xác định được thẻ đã được ghi hay chưa (CARD_OPERATION_UNKNOWN). Phát hành lại cho sinh viên này "
+                + "bị khoá. Cắm lại CHÍNH thẻ đó vào đầu đọc rồi đối soát.\nNếu đối soát thành công, PUK của thẻ là PUK thủ thư "
+                + "đã lưu trước khi phát hành.", Steps.Tone.AMBER).setGravity(Gravity.START);
+        txRows(p, f);
+        Result<?> e = f.lastError();
+        if (e != null && !IssueFlow.CARD_OPERATION_UNKNOWN.equals(e.code)) {
+            String obs = f.observedState();
+            Steps.note(p, "Đối soát gần nhất: " + (e.message == null ? e.code : e.message)
+                    + (obs == null ? "" : "\nThẻ đọc được: " + obs + (ChipStatus.BLANK.equals(obs)
+                    ? " — thẻ trắng không chứng minh được là thẻ đã nhận lệnh; giao dịch vẫn UNKNOWN." : " — không phải thẻ của giao dịch.")),
+                    Steps.Tone.RED).setGravity(Gravity.START);
+        }
+        boolean canRec = current != null && repo != null;
+        if (!canRec) Steps.note(p, "Chưa có phiên đầu đọc. Mở Đầu đọc, cắm thẻ rồi quay lại.", Steps.Tone.GRAY);
+        wz.primary("Đối soát với thẻ trong đầu đọc", canRec, v -> {
+            if (repo == null || current == null) return;
+            if (!registry.reconcile(f, repo, current.sessionId)) toast("Đang có giao dịch khác. Đợi kết quả.");
+            else result();
+        });
+        wz.secondary("Mở Đầu đọc", v -> go(R.id.reader));
+    }
+
+    private void renderUnverified(LinearLayout p, IssueFlow f) {
+        Steps.note(p, "Có một lần phát hành đã gửi cho sinh viên này nhưng ứng dụng không còn đủ dữ liệu để gửi lại "
+                + "(ứng dụng bị đóng hoặc đã đăng xuất) và chưa biết mã giao dịch. Không tạo lần phát hành mới khi chưa xác minh.\n"
+                + "Cắm thẻ đã dùng vào đầu đọc rồi bấm Kiểm tra.", Steps.Tone.AMBER).setGravity(Gravity.START);
+        txRows(p, f);
+        CardSession s = current;
+        if (s != null && s.status != null) {
+            LinearLayout rows = Steps.infoCard(p, 8);
+            Rows.mono(rows, "CardUID", s.status.cardUid);
+            Rows.add(rows, "Applet State", s.status.appletState);
+            Rows.add(rows, "Backend gắn sinh viên", s.status.studentId == null ? "—" : "#" + s.status.studentId);
+        }
+        if (f.canReleaseAfterBlankCheck()) {
+            Steps.note(p, "Thẻ đọc được là thẻ trắng. Nếu chắc chắn đây là thẻ đã dùng, thủ thư có thể bỏ khoá cục bộ. "
+                    + "Backend vẫn từ chối (STUDENT_ALREADY_HAS_CARD) nếu giao dịch cũ đang giữ suất của sinh viên.", Steps.Tone.GRAY);
+            wz.primary("Bỏ khoá cục bộ", true, v -> Dialogs.confirm(requireContext(), R.drawable.ic_card, true,
+                    "Bỏ khoá phát hành cho sinh viên này?",
+                    "Chỉ làm khi đã kiểm tra thẻ vẫn trắng. Lần phát hành mới sẽ có mã giao dịch và PUK mới.",
+                    "Bỏ khoá", null, x -> { f.releaseAfterBlankCheck(); leave(); }));
+            wz.secondary("Kiểm tra lại", v -> check(f));
+        } else {
+            wz.primary("Kiểm tra thẻ trong đầu đọc", s != null && s.status != null, v -> check(f));
+            wz.secondary("Mở Đầu đọc", v -> go(R.id.reader));
+        }
+    }
+
+    private void check(IssueFlow f) {
+        if (current == null || current.status == null) return;
+        device().refreshStatus();
+        f.checkWithStatus(current.status);
+        result();
+    }
+
+    private void renderFailed(LinearLayout p, IssueFlow f) {
+        Result<?> e = f.lastError();
+        Steps.note(p, "Phát hành không thành công — thẻ CHƯA được ghi." + (e == null ? "" : "\n" + e.message + "\nMã lỗi: " + e.code),
+                Steps.Tone.RED).setGravity(Gravity.START);
+        if (e != null && !e.fieldErrors.isEmpty()) {
+            LinearLayout rows = Steps.infoCard(p, 8);
+            for (Map.Entry<String, String> fe : e.fieldErrors.entrySet()) Rows.add(rows, fieldLabel(fe.getKey()), fe.getValue());
+        }
+        String sw = e == null ? null : RemoteCalls.stringDetail(e.details, "sw");
+        if (sw != null) Steps.caption(p, "SW: " + sw);
+        Steps.note(p, "PIN/PUK của lần này đã bị xoá. Lần phát hành mới sẽ có mã giao dịch mới và PUK mới (thủ thư lưu lại).",
+                Steps.Tone.GRAY);
+        wz.primary("Đóng", true, v -> leave());
+        wz.secondary("Phát hành lần mới", v -> { registry.forget(f.studentId); flow = null; step(1); });
+    }
+
+    private void txRows(LinearLayout p, IssueFlow f) {
+        LinearLayout rows = Steps.infoCard(p, 8);
+        Rows.mono(rows, "Mã giao dịch", f.idempotencyKey);
+        Rows.mono(rows, "Operation", f.operationId() > 0 ? "#" + f.operationId() : "chưa biết");
+        Rows.add(rows, "Số lần gửi", String.valueOf(f.sends()));
+    }
+
+    private static String errSuffix(@Nullable Result<?> e) {
+        return e == null || e.message == null ? "." : ": " + e.message;
+    }
+
+    private static String fieldLabel(String field) {
+        switch (field) {
+            case "fullName": return "Họ tên";
+            case "classDepartment": return "Lớp / Khoa";
+            case "dateOfBirth": return "Ngày sinh";
+            case "studentCode": return "MSSV";
+            case "expiresOn": return "Hạn thẻ";
+            case "pin": return "PIN";
+            case "puk": return "PUK";
+            default: return field;
+        }
+    }
+
+    /** Huỷ flow CHƯA gửi (xoá PIN/PUK). Flow đã gửi không bị ảnh hưởng. */
+    private void cancelFlow() {
+        if (pukView != null) { pukView.dispose(); pukView = null; }
+        IssueFlow f = flow;
+        if (f != null && f.state() == IssueFlow.State.READY) {
+            f.setListener(null);
+            registry.forget(f.studentId);
+            flow = null;
+        }
+    }
+
+    private void leave() {
+        IssueFlow f = flow;
+        if (f != null && f.isFinal()) { f.setListener(null); registry.forget(f.studentId); flow = null; }
+        back();
     }
 
     @Override
     public void onDestroyView() {
         draft.clearPin();
         wipeFirst();
-        if (pukView != null) { pukView.dispose(); pukView = null; }
+        cancelFlow();
+        if (flow != null) { flow.setListener(null); if (flow.isFinal()) registry.forget(flow.studentId); }
         super.onDestroyView();
     }
 }

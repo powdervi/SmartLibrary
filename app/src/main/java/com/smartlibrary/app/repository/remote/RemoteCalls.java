@@ -135,6 +135,24 @@ public final class RemoteCalls {
         return -1;
     }
 
+    /** Số nguyên dài trong error.details (operationId, cardId); -1 nếu thiếu/sai kiểu. */
+    public static long longDetail(@Nullable Map<String, Object> details, String key) {
+        if (details == null) return -1;
+        Object v = details.get(key);
+        if (v instanceof Number) {
+            double d = ((Number) v).doubleValue();
+            if (d >= 0 && d <= 9.007199254740992E15 && d == Math.floor(d)) return (long) d;
+        }
+        return -1;
+    }
+
+    /** Chuỗi trong error.details (observedState, sw); null nếu thiếu. */
+    @Nullable
+    public static String stringDetail(@Nullable Map<String, Object> details, String key) {
+        Object v = details == null ? null : details.get(key);
+        return v instanceof String ? (String) v : null;
+    }
+
     /** Thông điệp tiếng Việt theo error.code; không có thì theo nhóm HTTP status. */
     static String message(int status, String code, @Nullable String serverMessage, @Nullable String requestId) {
         switch (code) {
@@ -170,6 +188,15 @@ public final class RemoteCalls {
             case "CARD_PIN_BLOCKED": return "PIN đã bị khoá. Cần thủ thư mở khoá bằng PUK.";
             case "CARD_DESTROYED": return "Thẻ đã bị huỷ (nhập sai PUK quá số lần). Cần phát hành thẻ mới.";
             case "CARD_PIN_NOT_VERIFIED": return "Phiên PIN trên thẻ không còn. Nhập PIN lại để đọc hồ sơ.";
+            // M2 v1.0 APPROVED §0.2 / §1.4 — ISSUE_CARD + reconcile
+            case "STUDENT_ALREADY_HAS_CARD": return "Sinh viên đã có thẻ hiện hành (đang phát hành, đã phát hành hoặc chưa xác định). Không phát hành thêm.";
+            case "CARD_NOT_BLANK": return "Thẻ trong đầu đọc không phải thẻ trắng (BLANK). Dùng thẻ trắng khác.";
+            case "CARD_PROFILE_NOT_ENCODABLE": return "Hồ sơ sinh viên không ghi được lên thẻ. Sửa các trường được đánh dấu trong hồ sơ.";
+            case "IDEMPOTENCY_KEY_REUSED": return "Mã giao dịch đã được dùng cho yêu cầu khác. Bắt đầu lần phát hành mới.";
+            case "CARD_OPERATION_NOT_FOUND": return "Không tìm thấy giao dịch phát hành cần đối soát.";
+            case "CARD_OPERATION_IN_PROGRESS": return "Giao dịch phát hành này đang được xử lý. Đợi rồi gửi lại đúng yêu cầu cũ.";
+            case "CARD_OPERATION_FAILED": return "Giao dịch phát hành đã thất bại và chắc chắn chưa ghi lên thẻ.";
+            case "CARD_OPERATION_UNKNOWN": return "Chưa xác định được thẻ đã được ghi hay chưa. Không phát hành lại — cần đối soát.";
             default: break;
         }
         String detail = serverMessage == null || serverMessage.isEmpty() ? "" : " (" + serverMessage + ")";

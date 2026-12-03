@@ -83,7 +83,21 @@ public interface ApiService {
     @DELETE("api/v1/card-sessions/{sessionId}")
     Call<Void> closeCardSession(@Path("sessionId") String sessionId, @Header("Authorization") String authorization);
 
-    // ===== M2 DRAFT (Backend 9c5f591, REST_API_CONTRACT_M2_DRAFT §3–4) — ADMIN, chủ phiên =====
+    // ===== M2 v1.0 APPROVED (Backend 6ca55a2, REST_API_CONTRACT_M2_APPROVED) — ADMIN, phiên của chính mình =====
+
+    /**
+     * §1: 201 lần đầu, 200 khi replay cùng key ({@code replayed=true}). Body {@link com.smartlibrary.app.network.dto.IssueBody}
+     * (one-shot). KHÔNG tự gửi lại; retry chỉ do người dùng, cùng key + cùng body.
+     */
+    @POST("api/v1/cards/issue")
+    Call<ApiEnvelope<com.smartlibrary.app.network.dto.IssueCardResponse>> issueCard(@Body okhttp3.RequestBody issueBody);
+
+    /** §2: đối soát operation UNKNOWN bằng GET_STATUS qua {@code sessionId}; không gửi lệnh ghi. */
+    @POST("api/v1/cards/operations/{operationId}/reconcile")
+    Call<ApiEnvelope<com.smartlibrary.app.network.dto.IssueCardResponse>> reconcileIssue(
+            @Path("operationId") long operationId, @Body com.smartlibrary.app.network.dto.ReconcileIssueRequest body);
+
+    // VERIFY_PIN / GET_INFO — §3–4 (không đổi so với DRAFT 9c5f591)
 
     /** 200 chỉ khi thẻ trả 9000. Body {@link com.smartlibrary.app.network.dto.PinBody}. Không bao giờ tự gửi lại. */
     @POST("api/v1/card-sessions/{sessionId}/verify-pin")

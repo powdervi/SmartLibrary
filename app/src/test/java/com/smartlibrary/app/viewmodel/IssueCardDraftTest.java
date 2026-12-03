@@ -18,29 +18,34 @@ import org.junit.Test;
 import java.util.Arrays;
 import java.util.Collections;
 
-/** Kiểm tra trước phát hành thẻ theo Master Spec §9.3 + Profile 100B (Phụ lục A §3.2). */
+/**
+ * Kiểm tra trước phát hành — REST M2 v1.0 APPROVED §1.1, §6 (M2-D4/D5/D7) + Master Spec v1.1 §9.3.
+ * Đồng hồ cố định 2026-12-03T17:30Z = 2026-12-04 00:30 giờ Việt Nam (UTC còn là hôm qua).
+ */
 public class IssueCardDraftTest {
+    /** 2026-12-03T17:30:00Z. */
+    static final long NOW = 1796319000000L;
     private IssueCardDraft d;
 
-    private static Reader student(String code, String name, String cls) {
+    static Reader student(String code, String name, String cls, String dob) {
         Reader r = new Reader();
         r.id = "2";
         r.studentCode = code;
         r.fullName = name;
         r.classDepartment = cls;
-        r.dateOfBirth = "2004-05-06";
+        r.dateOfBirth = dob;
         return r;
     }
 
-    private static CardSession session(String state) {
+    static CardSession session(String state) {
         return new CardSession("sid-1", "JAVACOS Virtual Contact Reader 0", "CONNECTED", null,
                 new ChipStatus("0000000000000000", state, 3, 5, "2026-12-03T09:00:00Z", null, null));
     }
 
     @Before
     public void setUp() {
-        d = new IssueCardDraft();
-        d.setStudent(student("DEV0001", "Sinh Vien Thu Nghiem", "CNTT-DEMO"));
+        d = new IssueCardDraft(() -> NOW);
+        d.setStudent(student("DEV0001", "Sinh Vien Thu Nghiem", "CNTT-DEMO", "2004-05-06"));
         d.setSession(session(ChipStatus.BLANK));
         d.setExpiresOn("2028-12-31");
         d.setPin("1234".toCharArray());
@@ -48,17 +53,30 @@ public class IssueCardDraftTest {
     }
 
     @Test
+    public void clock_isAsiaHoChiMinh() {
+        assertEquals("2026-12-04", d.today());
+    }
+
+    @Test
     public void valid_buildsCommand_withPinCopy() {
         assertTrue(d.problems().isEmpty());
         IssueCardDraft.Command c = d.build();
         assertNotNull(c);
-        assertEquals("2", c.studentId);
+        assertEquals(2L, c.studentId);
         assertEquals("sid-1", c.sessionId);
         assertEquals("2028-12-31", c.expiresOn);
         assertEquals("1234", new String(c.pin()));
         c.wipe();
         assertNull(c.pin());
         assertFalse(c.toString().contains("1234"));
+    }
+
+    @Test
+    public void nonNumericStudentId_noCommand() {
+        Reader r = student("DEV0001", "A", null, "2004-05-06");
+        r.id = "abc";
+        d.setStudent(r);
+        assertNull(d.build());
     }
 
     @Test
@@ -106,25 +124,93 @@ public class IssueCardDraftTest {
     }
 
     @Test
-    public void studentCode_mustBeAsciiMax12() {
-        d.setStudent(student("ABCDEFGHIJKLM", "A", "B"));
+    public void studentCode_printableAscii_1to12() {
+        d.setStudent(student("ABCDEFGHIJKLM", "A", null, "2004-05-06"));
         assertTrue(d.problems().contains(Problem.STUDENT_CODE_INVALID));
-        d.setStudent(student("SVĐ001", "A", "B"));
+        d.setStudent(student("SVĐ001", "A", null, "2004-05-06"));
         assertTrue(d.problems().contains(Problem.STUDENT_CODE_INVALID));
-        d.setStudent(student("ABCDEFGHIJKL", "A", "B"));
+        d.setStudent(student("SV 001", "A", null, "2004-05-06")); // khoảng trắng 0x20 không hợp lệ (0x21–0x7E)
+        assertTrue(d.problems().contains(Problem.STUDENT_CODE_INVALID));
+        d.setStudent(student("ABCDEFGHIJKL", "A", null, "2004-05-06"));
         assertTrue(d.problems().isEmpty());
     }
 
     @Test
-    public void byteLength_warnings_utf8() {
-        // 16 ký tự tiếng Việt có dấu × 3 byte = 48 byte → vừa đủ, không cảnh báo
-        String exact = "ỆỆỆỆỆỆỆỆỆỆỆỆỆỆỆỆ";
+    public void utf8Bytes_blockWithoutTruncation() {
+        String exact = "ỆỆỆỆỆỆỆỆỆỆỆỆỆỆỆỆ"; // 16 × 3 byte = 48
         assertEquals(48, IssueCardDraft.utf8Bytes(exact));
-        d.setStudent(student("DEV0001", exact, "CNTT"));
-        assertTrue(d.warnings().isEmpty());
-        d.setStudent(student("DEV0001", exact + "A", "Khoa Công nghệ thông tin và Truyền thông"));
-        assertEquals(2, d.warnings().size());
-        assertTrue(d.problems().isEmpty()); // cảnh báo, không chặn (Backend cắt theo byte)
+        d.setStudent(student("DEV0001", exact, "Khoa CNTT", "2004-05-06"));
+        assertTrue(d.problems().isEmpty());
+        d.setStudent(student("DEV0001", exact + "A", "Khoa Công nghệ thông tin và Truyền thông", "2004-05-06"));
+        assertTrue(d.problems().contains(Problem.FULL_NAME_TOO_LONG));
+        assertTrue(d.problems().contains(Problem.CLASS_DEPARTMENT_TOO_LONG));
+        assertNull(d.build());
+        // không cắt: hồ sơ giữ nguyên
+        assertEquals(exact + "A", d.student().fullName);
+    }
+
+    @Test
+    public void utf8Bytes_measuredAfterNfc() {
+        String nfd = "Ệ"; // Ệ dạng tách (NFD): 5 byte UTF-8, NFC = 3 byte
+        assertEquals(3, IssueCardDraft.utf8Bytes(nfd));
+        StringBuilder s = new StringBuilder();
+        for (int i = 0; i < 16; i++) s.append(nfd); // NFD 80 byte nhưng NFC 48 → hợp lệ
+        d.setStudent(student("DEV0001", s.toString(), null, "2004-05-06"));
+        assertTrue(d.problems().isEmpty());
+    }
+
+    @Test
+    public void nulCharacter_rejected() {
+        d.setStudent(student("DEV0001", "A\u0000B", "C\u0000", "2004-05-06"));
+        assertTrue(d.problems().contains(Problem.FULL_NAME_INVALID));
+        assertTrue(d.problems().contains(Problem.CLASS_DEPARTMENT_INVALID));
+    }
+
+    @Test
+    public void classDepartment_optional_nameRequired() {
+        d.setStudent(student("DEV0001", "Ten", null, "2004-05-06"));
+        assertTrue(d.problems().isEmpty());
+        d.setStudent(student("DEV0001", "  ", null, "2004-05-06"));
+        assertTrue(d.problems().contains(Problem.FULL_NAME_INVALID));
+    }
+
+    @Test
+    public void dob_required_validRange() {
+        d.setStudent(student("DEV0001", "A", null, null));
+        assertTrue(d.problems().contains(Problem.DOB_MISSING));
+        d.setStudent(student("DEV0001", "A", null, "2004-02-30"));
+        assertTrue(d.problems().contains(Problem.DOB_INVALID));
+        d.setStudent(student("DEV0001", "A", null, "1899-12-31"));
+        assertTrue(d.problems().contains(Problem.DOB_INVALID));
+        d.setStudent(student("DEV0001", "A", null, "1900-01-01"));
+        assertTrue(d.problems().isEmpty());
+        d.setStudent(student("DEV0001", "A", null, "2026-12-04")); // hôm nay ICT: hợp lệ
+        assertTrue(d.problems().isEmpty());
+        d.setStudent(student("DEV0001", "A", null, "2026-12-05"));
+        assertTrue(d.problems().contains(Problem.DOB_INVALID));
+        d.setStudent(student("DEV0001", "A", null, "04/05/2004"));
+        assertTrue(d.problems().contains(Problem.DOB_INVALID));
+    }
+
+    @Test
+    public void expiresOn_afterTodayIct_max10Years() {
+        assertFalse(d.isValidExpiry("2026-12-04")); // hôm nay ICT (UTC vẫn 12-03) → từ chối như Backend
+        assertTrue(d.isValidExpiry("2026-12-05"));
+        assertTrue(d.isValidExpiry("2036-12-04"));  // đúng +10 năm
+        assertFalse(d.isValidExpiry("2036-12-05"));
+        assertFalse(d.isValidExpiry("2030-13-01"));
+        assertFalse(d.isValidExpiry(null));
+        d.setExpiresOn("2036-12-05");
+        assertTrue(d.problems().contains(Problem.EXPIRY_INVALID));
+        assertNull(d.build());
+    }
+
+    @Test
+    public void validityYears_fromTodayIct() {
+        d.setValidityYears(4);
+        assertEquals("2030-12-04", d.expiresOn());
+        assertTrue(d.problems().isEmpty());
+        assertEquals("2029-02-28", IssueCardDraft.plusYears("2028-02-29", 1));
     }
 
     @Test

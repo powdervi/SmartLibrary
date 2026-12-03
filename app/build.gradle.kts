@@ -2,7 +2,8 @@
 //   smartlib.remoteAuth=true|false      Auth qua REST (HTTP Basic) hay Chế độ Demo
 //   smartlib.remoteStudents=true|false  Module Sinh viên qua REST (cần remoteAuth=true)
 //   smartlib.remoteCardSession=true|false  Đầu đọc ảo qua Card Session REST (cần remoteAuth=true)
-//   smartlib.remoteCardPin=true|false      VERIFY_PIN + GET_INFO qua REST (M2 draft; cần remoteCardSession=true)
+//   smartlib.remoteCardPin=true|false      VERIFY_PIN + GET_INFO qua REST (M2 v1.0 APPROVED; cần remoteCardSession=true)
+//   smartlib.remoteCardIssue=true|false    ISSUE_CARD + reconcile qua REST (M2 v1.0 APPROVED; cần remoteCardSession=true)
 //   smartlib.debugApiUrl=http://10.0.2.2:8080/   (debug, cleartext chỉ cho host local)
 //   smartlib.releaseApiUrl=https://...           (release, bắt buộc HTTPS)
 fun prop(name: String, def: String): String = (project.findProperty(name) as String?) ?: def
@@ -10,6 +11,7 @@ val remoteAuth = prop("smartlib.remoteAuth", "true").toBoolean()
 val remoteStudents = prop("smartlib.remoteStudents", "true").toBoolean()
 val remoteCardSession = prop("smartlib.remoteCardSession", "true").toBoolean()
 val remoteCardPin = prop("smartlib.remoteCardPin", "true").toBoolean()
+val remoteCardIssue = prop("smartlib.remoteCardIssue", "true").toBoolean()
 
 plugins {
     alias(libs.plugins.android.application)
@@ -34,6 +36,7 @@ android {
         buildConfigField("boolean", "REMOTE_STUDENTS", remoteStudents.toString())
         buildConfigField("boolean", "REMOTE_CARD_SESSION", remoteCardSession.toString())
         buildConfigField("boolean", "REMOTE_CARD_PIN", remoteCardPin.toString())
+        buildConfigField("boolean", "REMOTE_CARD_ISSUE", remoteCardIssue.toString())
     }
 
     buildFeatures {
