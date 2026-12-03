@@ -120,7 +120,8 @@ public class MainActivity extends AppCompatActivity {
         }
         b.bottomNav.setVisibility(tab && user != null ? View.VISIBLE : View.GONE);
         b.simBanner.setVisibility(RepositoryProvider.isMixedMode() && user != null && !REAL_DATA.contains(id)
-                && !(id == R.id.reader && RepositoryProvider.isRemoteCardSession()) ? View.VISIBLE : View.GONE);
+                && !(id == R.id.reader && RepositoryProvider.isRemoteCardSession())
+                && !(id == R.id.remoteIssueCard && com.smartlibrary.app.network.ApiConfig.REMOTE_CARD_ISSUE) ? View.VISIBLE : View.GONE);
         if (tab) {
             syncingMenu = true;
             if (b.bottomNav.getMenu().findItem(id) != null) b.bottomNav.setSelectedItemId(id);

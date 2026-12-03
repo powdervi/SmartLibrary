@@ -64,6 +64,8 @@ public class RemoteIssueCardFragment extends WizardFragment {
     private int years = 4;
     @Nullable private char[] pinFirst;
     @Nullable private IssueFlow flow;
+    /** Flow đã yêu cầu GET_STATUS sau khi phát hành. refreshStatus() phát lại remoteSession → observer gọi result(); không gọi lại để tránh vòng lặp (M2B.4 BUG-2). */
+    @Nullable private IssueFlow refreshedAfterSuccess;
     @Nullable private PukOnce pukView;
     @Nullable private CardSession current;
 
@@ -345,7 +347,10 @@ public class RemoteIssueCardFragment extends WizardFragment {
         }
         Steps.note(p, "PUK là mã thủ thư đã lưu trước khi phát hành. Ứng dụng đã xoá PIN/PUK khỏi bộ nhớ và không hiển thị lại.",
                 Steps.Tone.GRAY);
-        device().refreshStatus();
+        if (refreshedAfterSuccess != f) { // đúng một GET_STATUS sau phát hành
+            refreshedAfterSuccess = f;
+            device().refreshStatus();
+        }
         wz.primary("Xong", true, v -> leave());
     }
 
