@@ -30,11 +30,13 @@ import com.smartlibrary.app.ui.components.Steps;
 import com.smartlibrary.app.ui.components.Wizard;
 import com.smartlibrary.app.utils.Fmt;
 import com.smartlibrary.app.utils.PrefsPendingIssueStore;
+import com.smartlibrary.app.viewmodel.AfterIssueRefresh;
 import com.smartlibrary.app.viewmodel.CardSessionLifecycle;
 import com.smartlibrary.app.viewmodel.IssueCardDraft;
 import com.smartlibrary.app.viewmodel.IssueCardDraft.Problem;
 import com.smartlibrary.app.viewmodel.IssueFlow;
 import com.smartlibrary.app.viewmodel.IssueRegistry;
+import com.smartlibrary.app.viewmodel.IssueSessionGate;
 import com.smartlibrary.app.viewmodel.PatronViewModel;
 
 import java.util.Arrays;
@@ -65,7 +67,11 @@ public class RemoteIssueCardFragment extends WizardFragment {
     @Nullable private char[] pinFirst;
     @Nullable private IssueFlow flow;
     /** Flow đã yêu cầu GET_STATUS sau khi phát hành. refreshStatus() phát lại remoteSession → observer gọi result(); không gọi lại để tránh vòng lặp (M2B.4 BUG-2). */
-    @Nullable private IssueFlow refreshedAfterSuccess;
+    private final AfterIssueRefresh afterRefresh = new AfterIssueRefresh();
+    /** BL-3: kiểm phiên ở bước Xác nhận (một gate cho mỗi flow). */
+    @Nullable private IssueSessionGate gate;
+    /** Đầu đọc thủ thư chọn ở bước 2 (phiên mới khi kết nối lại phải cùng đầu đọc). */
+    @Nullable private String chosenReader;
     @Nullable private PukOnce pukView;
     @Nullable private CardSession current;
 
@@ -190,7 +196,7 @@ public class RemoteIssueCardFragment extends WizardFragment {
         Rows.add(Steps.infoCard(p, 8), "Hạn thẻ", Fmt.isoDate(draft.expiresOn()));
         boolean expOk = draft.isValidExpiry(draft.expiresOn());
         if (!expOk) Steps.note(p, IssueCardDraft.message(Problem.EXPIRY_INVALID), Steps.Tone.RED);
-        wz.primary("Tiếp tục", blank && expOk, v -> step(2));
+        wz.primary("Tiếp tục", blank && expOk, v -> { chosenReader = s.readerName; step(2); });
         wz.secondary("Mở Đầu đọc", v -> go(R.id.reader));
     }
 
@@ -274,30 +280,121 @@ public class RemoteIssueCardFragment extends WizardFragment {
         LinearLayout rows = Steps.infoCard(p, 0);
         Rows.add(rows, "Sinh viên", st == null ? "—" : st.fullName);
         Rows.mono(rows, "MSSV", st == null ? "—" : st.studentCode);
-        Rows.add(rows, "Đầu đọc", current == null || current.readerName == null ? "—" : current.readerName);
+        IssueSessionGate g = gate();
+        String reader = g == null ? null : g.expectedReader();
+        Rows.add(rows, "Đầu đọc", reader == null ? "—" : reader);
         Rows.add(rows, "Hạn thẻ", Fmt.isoDate(f.expiresOn));
         Rows.add(rows, "PIN", "Sinh viên đã đặt (ẩn)");
         Rows.add(rows, "PUK", f.isPukAcknowledged() ? "Thủ thư đã lưu (ẩn)" : "Chưa xác nhận");
         Rows.add(rows, "CardID", "Backend sinh khi phát hành");
-        boolean sameSession = current != null && current.sessionId.equals(f.sessionId) && current.status != null
-                && ChipStatus.BLANK.equals(current.status.appletState);
-        if (!sameSession) {
-            Steps.note(p, "Phiên đầu đọc đã thay đổi hoặc thẻ không còn BLANK. Quay lại bước PIN để làm lại với phiên hiện tại.",
-                    Steps.Tone.RED);
+        if (g == null) {
+            Steps.note(p, "Card Session qua Backend đang tắt. Không gửi ISSUE_CARD.", Steps.Tone.AMBER);
             wz.primary("Phát hành thẻ", false, null);
-            wz.secondary("Làm lại từ bước PIN", v -> { cancelFlow(); step(2); });
             return;
         }
-        Steps.note(p, "Không rút thẻ khỏi đầu đọc trong khi ghi. Một thẻ chỉ được phát hành một lần.", Steps.Tone.AMBER);
-        wz.primary("Phát hành thẻ", f.canSend(), v -> Dialogs.confirm(requireContext(), R.drawable.ic_card, false,
-                "Phát hành thẻ cho " + (st == null ? "" : st.fullName) + "?",
-                "ISSUE_CARD ghi hồ sơ, PIN và PUK lên thẻ trắng. Không thể hoàn tác.",
-                "Phát hành", null, x -> send()));
+        // BL-3: chỉ cho phát hành khi vừa GET_STATUS thấy BLANK trên đúng phiên còn sống (cũng làm mới idle 2 phút).
+        IssueSessionGate.State gs = g.state();
+        switch (gs) {
+            case CHECKING:
+                Steps.note(p, "Đang kiểm tra phiên đầu đọc (GET_STATUS)…", Steps.Tone.GRAY);
+                wz.primary("Phát hành thẻ", false, null);
+                break;
+            case RECONNECTING:
+                Steps.note(p, "Đang mở phiên mới trên " + reader + "…", Steps.Tone.GRAY);
+                wz.primary("Phát hành thẻ", false, null);
+                break;
+            case BLANK_OK:
+                Steps.note(p, "Phiên hợp lệ · thẻ BLANK (vừa kiểm). Nếu quá 1 phút chưa phát hành, app sẽ kiểm lại trước.",
+                        Steps.Tone.GREEN);
+                Steps.note(p, "Không rút thẻ khỏi đầu đọc trong khi ghi. Một thẻ chỉ được phát hành một lần.", Steps.Tone.AMBER);
+                wz.primary("Phát hành thẻ", f.canSend(), v -> {
+                    if (!g.allowsIssue()) { g.check(); return; } // kết quả kiểm đã cũ → kiểm lại, không gửi
+                    Dialogs.confirm(requireContext(), R.drawable.ic_card, false,
+                            "Phát hành thẻ cho " + (st == null ? "" : st.fullName) + "?",
+                            "ISSUE_CARD ghi hồ sơ, PIN và PUK lên thẻ trắng. Không thể hoàn tác.",
+                            "Phát hành", null, x -> send());
+                });
+                wz.secondary("Kiểm tra lại", v -> g.check());
+                break;
+            case EXPIRED: {
+                String code = g.sessionErrorCode();
+                Steps.note(p, "Phiên đầu đọc đã hết hạn hoặc đã đóng" + (code == null ? "" : " (" + code + ")")
+                        + ". Không phát hành trên phiên cũ.\nGiữ nguyên thẻ trong đầu đọc, mở phiên mới trên " + reader
+                        + "; app kiểm tra lại BLANK rồi thủ thư mới bấm Phát hành. PIN, PUK và mã giao dịch giữ nguyên.",
+                        Steps.Tone.RED).setGravity(Gravity.START);
+                wz.primary("Mở phiên mới", true, v -> reconnect(g));
+                break;
+            }
+            case READER_BUSY:
+                Steps.note(p, "Đầu đọc đang bận (CARD_READER_BUSY) — có bên khác đang dùng " + reader
+                        + ". Không phát hành. Đợi đầu đọc rảnh rồi thử mở phiên lại.", Steps.Tone.RED).setGravity(Gravity.START);
+                wz.primary("Thử mở phiên lại", true, v -> reconnect(g));
+                break;
+            case WRONG_READER:
+                Steps.note(p, "Phiên hiện tại ở đầu đọc " + (current == null ? "—" : current.readerName)
+                        + ", khác đầu đọc đã chọn (" + reader + "). Không phát hành. Rút thẻ trong Đầu đọc rồi mở phiên "
+                        + "trên đúng đầu đọc.", Steps.Tone.RED).setGravity(Gravity.START);
+                wz.primary("Phát hành thẻ", false, null);
+                wz.secondary("Mở Đầu đọc", v -> go(R.id.reader));
+                break;
+            case NOT_BLANK:
+                Steps.note(p, "Thẻ trong đầu đọc không còn BLANK" + (g.observedState() == null ? "" : " (" + g.observedState() + ")")
+                        + ". Dừng phát hành — không gửi ISSUE_CARD. Kiểm tra lại thẻ đang cắm.", Steps.Tone.RED)
+                        .setGravity(Gravity.START);
+                wz.primary("Phát hành thẻ", false, null);
+                wz.secondary("Kiểm tra lại", v -> g.check());
+                break;
+            case UNAVAILABLE: {
+                Result<?> e = g.lastError();
+                Steps.note(p, "Chưa kiểm tra được phiên" + errSuffix(e) + ". Phiên vẫn được giữ; kiểm tra lại trước khi phát hành.",
+                        Steps.Tone.AMBER).setGravity(Gravity.START);
+                wz.primary("Kiểm tra lại", true, v -> g.check());
+                break;
+            }
+            case UNCHECKED:
+            default:
+                Steps.note(p, "Chưa kiểm tra phiên đầu đọc (hoặc kết quả kiểm đã cũ). Kiểm tra trước khi phát hành.",
+                        Steps.Tone.AMBER);
+                wz.primary("Kiểm tra phiên", true, v -> g.check());
+                // Tự kiểm tối đa một lần cho mỗi sessionId (vẽ lại liên tục không gây lặp request — xem BUG-2).
+                p.post(() -> { if (b != null && wz.step() == 4 && gate == g) g.autoCheck(); });
+                break;
+        }
+    }
+
+    /** Gate của flow hiện tại (tạo khi vào bước Xác nhận); null ở chế độ không có Card Session Remote. */
+    @Nullable
+    private IssueSessionGate gate() {
+        if (gate == null) {
+            CardSessionLifecycle life = device().sessionLifecycle();
+            if (life == null) return null;
+            String reader = chosenReader != null ? chosenReader
+                    : current != null ? current.readerName : device().selectedReader();
+            gate = new IssueSessionGate(life, reader, android.os.SystemClock::elapsedRealtime);
+        }
+        gate.setListener(() -> { if (b != null && wz.step() == 4) step(4); });
+        return gate;
+    }
+
+    /** Người dùng bấm mở phiên mới trên đúng đầu đọc đã chọn. KHÔNG tự gửi ISSUE sau khi kết nối lại. */
+    private void reconnect(IssueSessionGate g) {
+        String r = g.expectedReader();
+        if (r != null) device().selectReader(r);
+        if (!device().openSession()) toast("Đầu đọc đang có phiên hoặc thao tác khác. Đợi rồi thử lại.");
     }
 
     private void send() {
         IssueFlow f = flow;
         if (f == null || repo == null) return;
+        if (f.state() == IssueFlow.State.READY) {
+            // Lần gửi đầu: bắt buộc đúng phiên vừa kiểm BLANK (gắn phiên mới nếu đã kết nối lại; giữ key + PUK).
+            IssueSessionGate g = gate;
+            if (g == null || !g.prepare(f)) {
+                toast("Phiên đầu đọc cần được kiểm tra lại trước khi phát hành.");
+                step(4);
+                return;
+            }
+        }
         if (!registry.send(f, repo)) {
             toast("Đang có giao dịch phát hành/đối soát khác. Đợi kết quả.");
             return;
@@ -347,10 +444,7 @@ public class RemoteIssueCardFragment extends WizardFragment {
         }
         Steps.note(p, "PUK là mã thủ thư đã lưu trước khi phát hành. Ứng dụng đã xoá PIN/PUK khỏi bộ nhớ và không hiển thị lại.",
                 Steps.Tone.GRAY);
-        if (refreshedAfterSuccess != f) { // đúng một GET_STATUS sau phát hành
-            refreshedAfterSuccess = f;
-            device().refreshStatus();
-        }
+        if (afterRefresh.shouldRefresh(f)) device().refreshStatus(); // BUG-2: đúng một GET_STATUS cho mỗi flow
         wz.primary("Xong", true, v -> leave());
     }
 
@@ -467,6 +561,7 @@ public class RemoteIssueCardFragment extends WizardFragment {
             f.setListener(null);
             registry.forget(f.studentId);
             flow = null;
+            if (gate != null) { gate.setListener(null); gate = null; }
         }
     }
 

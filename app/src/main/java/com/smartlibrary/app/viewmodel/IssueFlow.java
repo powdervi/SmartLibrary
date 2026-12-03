@@ -40,7 +40,8 @@ public final class IssueFlow {
 
     public final long studentId;
     public final String idempotencyKey;
-    @Nullable public final String sessionId;
+    /** Phiên dùng cho ISSUE. Chỉ đổi được bằng {@link #rebindSession} khi chưa từng gửi (READY). */
+    @Nullable private String sessionId;
     @Nullable public final String expiresOn;
 
     private final PendingIssueStore store;
@@ -135,6 +136,19 @@ public final class IssueFlow {
         if (state != State.READY || puk == null) return;
         pukAcknowledged = true;
         changed();
+    }
+
+    @Nullable public String sessionId() { return sessionId; }
+
+    /**
+     * BL-3: phiên cũ hết hạn trước khi gửi → gắn phiên mới (đã kiểm BLANK). Chỉ khi READY và CHƯA từng gửi: key chưa
+     * dùng nên giữ nguyên key + PUK thủ thư đã lưu. Sau lần gửi đầu, body (kể cả sessionId) cố định cho mọi lần gửi lại
+     * (Contract M2 §1.5: Backend replay theo key trước khi kiểm phiên).
+     */
+    public boolean rebindSession(@Nullable String newSessionId) {
+        if (newSessionId == null || state != State.READY || sends > 0) return false;
+        sessionId = newSessionId;
+        return true;
     }
 
     public boolean canSend() {

@@ -92,8 +92,20 @@ public final class CardSessionLifecycle {
         return true;
     }
 
+    /** Kết quả một lần GET status do người gọi yêu cầu (gọi SAU khi trạng thái phiên đã cập nhật). */
+    public interface Done {
+        void done(Result<?> r);
+    }
+
     /** GET status trên phiên hiện tại; bỏ qua nếu đang có request khác. */
-    public boolean refresh() {
+    public boolean refresh() { return refresh(null); }
+
+    /**
+     * GET status; {@code cb} nhận kết quả sau khi phiên đã cập nhật và TRƯỚC {@link Listener#onChanged()} để người
+     * gọi kịp ghi nhận phán quyết trước khi UI vẽ lại. Phiên bị huỷ/đổi giữa chừng → không gọi {@code cb}.
+     * @return false nếu không gửi request (không CONNECTED hoặc đang có request khác).
+     */
+    public boolean refresh(@Nullable Done cb) {
         if (phase != Phase.CONNECTED || session == null || refreshing) return false;
         final int my = generation;
         final CardSession current = session;
@@ -110,6 +122,7 @@ public final class CardSessionLifecycle {
             } else {
                 listener.onNotice(r.message);
             }
+            if (cb != null) cb.done(r);
             listener.onChanged();
         });
         return true;

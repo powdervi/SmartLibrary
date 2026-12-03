@@ -91,6 +91,9 @@ public class ReaderDeviceViewModel extends BaseViewModel {
 
     public LiveData<CardSessionLifecycle> remoteSession() { return remoteSession; }
 
+    /** Vòng đời phiên (Remote) cho các cổng kiểm tra như {@link IssueSessionGate}; null ở Chế độ Demo. */
+    @androidx.annotation.Nullable public CardSessionLifecycle sessionLifecycle() { return life; }
+
     public LiveData<List<VirtualReader>> readers() { return readers; }
 
     public LiveData<Boolean> readersLoading() { return readersLoading; }
