@@ -1,0 +1,186 @@
+# ANDROID IMPLEMENTATION STATUS — SMART LIBRARY
+
+> **Checklist tiến độ dài hạn.** Agent/developer **bắt buộc cập nhật file này sau mỗi lần code** (cột Status, Tested, Notes và nhật ký ở cuối).
+> **Baseline:** 02/12/2026 · commit `b102336` + thay đổi chưa commit (đợt đồng bộ Claude Design: Reader gated‑PIN, Renew bằng PUK, nén ảnh ≤ 3.072 B).
+> **Bằng chứng chi tiết:** [`ANDROID_INITIAL_AUDIT.md`](ANDROID_INITIAL_AUDIT.md) · API: [`ANDROID_API_INVENTORY.md`](ANDROID_API_INVENTORY.md) · Luồng: [`ANDROID_SCREEN_FLOW_MAP.md`](ANDROID_SCREEN_FLOW_MAP.md)
+
+## Chú giải
+
+**Status**
+
+| Status | Định nghĩa |
+|---|---|
+| `IMPLEMENTED & VERIFIED` | Có code thật, có bằng chứng chạy và đã test |
+| `IMPLEMENTED — UNVERIFIED` | Có code xử lý thật (không mock) nhưng chưa kiểm chứng runtime đầy đủ |
+| `IMPLEMENTED — UNVERIFIED REAL BACKEND` | Gọi REST thật theo hợp đồng Backend đã đối chiếu source, có Mock HTTP test (MockWebServer), **chưa** chạy với Backend thật |
+| `REAL BACKEND INTEGRATED` | Đã chạy end-to-end với Spring Boot + MySQL thật, có bằng chứng (chưa mục nào đạt) |
+| `UI ONLY` | Có màn hình, không có nghiệp vụ/networking |
+| `MOCK` | UI + ViewModel + Repository hoàn chỉnh nhưng kết quả do `demo/MockBackend` (RAM) sinh ra |
+| `PARTIAL` | Một phần luồng xong, phần khác thiếu |
+| `PLANNED` | Có trong tài liệu, chưa code |
+| `NOT FOUND` | Không có bằng chứng trong source |
+| `BLOCKED` | Phụ thuộc Backend/Applet/quyết định chưa có |
+
+**Cột UI / Logic / API / Tested:** `[x]` = có bằng chứng · `[~]` = một phần / chỉ mock · `[ ]` = chưa có.
+- *Logic* = logic nghiệp vụ phía app (ViewModel + repository mock). Đánh `[~]` vì logic thật thuộc Backend/Applet.
+- *API* = gọi REST thật. Từ Phase 1 (03/12/2026): **Auth + Sinh viên** gọi REST thật khi `smartlib.remoteAuth/remoteStudents=true` (mặc định debug). Các module khác vẫn mock (`USE_MOCK=true`).
+- *Tested* = có test tự động hoặc bằng chứng chạy được ghi lại. `[~]` ở Auth/Sinh viên = Mock HTTP test (MockWebServer), chưa phải Backend thật. **Chưa có test UI/instrumented, chưa có bằng chứng chạy emulator.**
+
+**Priority:** P0 = bắt buộc cho luồng demo chính end-to-end · P1 = bắt buộc để hoàn chỉnh đồ án · P2 = mở rộng.
+
+> ⚠️ **Không có chức năng nghiệp vụ nào đạt `IMPLEMENTED & VERIFIED` / `REAL BACKEND INTEGRATED`.** Auth + Sinh viên đã code REST thật (Phase 1) nhưng chưa chạy với Backend thật. Toàn bộ phụ thuộc Backend (chưa kết nối) và Applet (8/17 INS chưa có handler).
+
+---
+
+## 1. Tổng quan nhanh
+
+| Nhóm | Số mục | MOCK | PARTIAL | UI ONLY | IMPL‑UNVERIFIED (gồm …REAL BACKEND) | NOT FOUND |
+|---|---:|---:|---:|---:|---:|---:|
+| Student (U01–U10 + phụ) | 13 | 8 | 0 | 2 | 2 | 1 |
+| Admin A (tài khoản/độc giả) | 4 | 0 | 0 | 0 | 3 | 1 |
+| Admin B (Smart Card) | 8 | 7 | 1 | 0 | 0 | 0 |
+| Admin C (hồ sơ/ảnh) | 5 | 3 | 1 | 0 | 0 | 1 |
+| Admin D (sách) | 5 | 5 | 0 | 0 | 0 | 0 |
+| Admin E (E01–E02) | 2 | 2 | 0 | 0 | 0 | 0 |
+| Admin F (ví) | 5 | 5 | 0 | 0 | 0 | 0 |
+| Admin G (nhật ký/đối soát) | 5 | 4 | 1 | 0 | 0 | 0 |
+| Hạ tầng (S01–S08) | 8 | 1 | 2 | 0 | 4 | 1 |
+
+---
+
+## 2. STUDENT
+
+| ID | Feature | Screen | UI | Logic | API | Tested | Status | Priority | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| U01 | Login / Logout | `ui/auth/LoginFragment`, `ui/common/ProfileFragment` (logout) | [x] | [x] | [x] | [~] | **IMPLEMENTED — UNVERIFIED REAL BACKEND** | P0 | Phase 1: `RemoteAuthRepository` → `GET /api/v1/auth/me` (HTTP Basic); vai trò từ Backend (`STUDENT`→`Role.USER`); bỏ chọn vai trò & điền sẵn ở chế độ Remote; lỗi 401 INVALID_CREDENTIALS/ACCOUNT_LOCKED/ACCOUNT_DISABLED, mạng. Logout xóa `CredentialStore` + `SessionManager`. Tested = MockWebServer (12 test); **chưa chạy với Backend thật** (Backend không chạy khi kiểm tra) |
+| U02 | Home Dashboard | `ui/student/dashboard/StudentHomeFragment` | [x] | [~] | [ ] | [ ] | MOCK | P1 | Thẻ thu nhỏ, banner hạn trả/quá hạn, sách đang mượn, gợi ý sách |
+| U03 | Student Profile | `ui/common/ProfileFragment` (studentProfile) | [x] | [x] | [x] | [~] | **IMPLEMENTED — UNVERIFIED REAL BACKEND** | P0 | `GET /api/v1/students/me` (Backend xác định theo tài khoản, không dùng id client). Hiển thị MSSV, họ tên, ngày sinh, lớp/khoa. Họ tên dùng làm `displayName` sau login. Tested = MockWebServer |
+| U04 | Digital Library Card | `ui/student/card/MyCardFragment` | [x] | [~] | [ ] | [ ] | MOCK | P1 | Có nhãn "đồng bộ Backend/MySQL"; chưa hiển thị `lastSyncedAt` |
+| U05 | Book Search & Detail | `ui/student/catalog/ExploreFragment`, `BookDetailFragment` | [x] | [~] | [~] | [ ] | MOCK (Remote sẵn) | P1 | `RemoteBookRepository` có nhưng path cũ `api/books`, cờ mock đang bật |
+| U06 | Current Loans | `ui/student/loans/MyLoansFragment` | [x] | [~] | [ ] | [ ] | MOCK | P1 | Nhãn quá hạn/sắp hạn |
+| U07 | Loan Details & History | `ui/common/LoanDetailFragment`, `ui/student/loans/LoanHistoryFragment` | [x] | [~] | [ ] | [ ] | MOCK | P1 | Phạt tạm tính/đã chốt, mã giao dịch |
+| U08 | Wallet & Fines | `ui/student/card/WalletFragment` | [x] | [~] | [ ] | [ ] | MOCK | P1 | Số dư/nợ lấy từ `SmartCard` mock; cần `/students/me/wallet` + `lastSyncedAt` |
+| U09 | Transaction History & Receipt | `WalletFragment` → `ui/common/TxDetailFragment` | [x] | [~] | [ ] | [ ] | MOCK | P1 | Trước/sau số dư, nợ, counter |
+| U10 | Change Card PIN (SV) | — | [ ] | [ ] | [ ] | [ ] | **NOT FOUND** | P1 | Chỉ có `ChangePinFragment` dành cho ADMIN. Cần quyết định: SV đổi PIN bằng cách nào khi thẻ ở quầy (card-session của SV?) → **BLOCKED** bởi OD card-session |
+| U‑x1 | Cảnh báo quá hạn / sắp hạn | StudentHome, MyLoans, LoanDetail | [x] | [~] | [ ] | [ ] | MOCK | P1 | |
+| U‑x2 | Thông báo / tùy chọn nhắc hạn | ProfileFragment (công tắc) | [~] | [ ] | [ ] | [ ] | UI ONLY | P2 | `static PREFS` trong RAM, không có tác dụng; không có màn Thông báo cho SV, không push |
+| U‑x3 | Danh sách muốn đọc | BookDetailFragment | [x] | [ ] | [ ] | [ ] | UI ONLY | P2 | `static Set WISH` trong RAM |
+
+## 3. ADMIN
+
+### A. Account & Student Management
+
+| ID | Feature | Screen | UI | Logic | API | Tested | Status | Priority | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| A01 | Admin Login | LoginFragment, AdminMoreFragment (logout) | [x] | [x] | [x] | [~] | **IMPLEMENTED — UNVERIFIED REAL BACKEND** | P0 | Như U01; Hồ sơ thủ thư (Remote) hiện tên đăng nhập/vai trò/trạng thái thật |
+| A02 | Quản lý độc giả (thêm/sửa/tìm) | `ui/admin/reader/PatronListFragment`, `PatronFormFragment` | [x] | [x] | [x] | [~] | **IMPLEMENTED — UNVERIFIED REAL BACKEND** | P0 | `GET /api/v1/students` (keyword, hasAccount, page, size; phân trang Backend, tải thêm khi cuộn, debounce 350ms), `POST` (201/400 fieldErrors/409), `PATCH` chỉ trường đã đổi; MSSV khóa khi sửa. Không có xóa (Backend không có). Lọc classDepartment/sort có trong API client nhưng chưa có UI |
+| A03 | Chi tiết độc giả | `PatronDetailFragment` | [x] | [x] | [~] | [~] | **IMPLEMENTED — UNVERIFIED REAL BACKEND** (hồ sơ) · Thẻ/Mượn: chưa tích hợp | P0 | `GET /api/v1/students/{id}` (404 hiển thị lỗi). Ở chế độ Remote phần Thẻ/Mượn hiện ghi chú "chưa tích hợp" thay vì dữ liệu mock |
+| A04 | Quản lý trạng thái tài khoản Android | — | [ ] | [ ] | [ ] | [ ] | **NOT FOUND** | P1 | Không có màn users/status; cần `/users`, `PATCH /users/{id}/status` |
+
+### B. Smart Card Management
+
+| ID | Feature | Screen | UI | Logic | API | Tested | Status | Priority | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| B01 | Chọn thẻ ảo (insert) | `ui/admin/card/ReaderFragment`, `ui/components/CardPicker`, `viewmodel/ReaderDeviceViewModel.insert` | [x] | [~] | [ ] | [ ] | MOCK | P0 | State machine 8 trạng thái chỉ ở client; chưa có `card-sessions` |
+| B02 | Phát hành thẻ | `IssueCardFragment` (6 bước) | [x] | [~] | [ ] | [ ] | MOCK | P0 | PUK sinh trên Android (`genPuk`); ảnh chưa nén; DTO lệch spec (CC-17). Applet ISSUE_CARD có handler |
+| B03 | Đọc trạng thái thẻ (GET_STATUS) | `ReaderFragment.status()` | [x] | [~] | [ ] | [ ] | PARTIAL | P0 | UI chỉ hiện 4 trường + tên/MSSV (đúng rule) nhưng dữ liệu nhận về là `SmartCard` đầy đủ (CC-07) |
+| B04 | VERIFY_PIN | `ui/components/PinSheet`, `PinPadView`, bước PIN trong wizard | [x] | [~] | [ ] | [~] | MOCK | P0 | Đếm 3 lần, khóa; token 1 lần TTL 2' (mô hình khác spec, CC-05). Unit test `pinRules` |
+| B05 | UNBLOCK bằng PUK | `PukFragment` | [x] | [~] | [ ] | [ ] | MOCK | P1 | 2 bước verifyPuk + unblock (CC-12) |
+| B06 | RENEW_CARD bằng PUK | `RenewFragment` | [x] | [~] | [ ] | [ ] | MOCK | P1 | PUK 8 số + hạn mới, không PIN. **BLOCKED** ở hệ thống: Applet chưa có INS 34; endpoint chưa chốt (CC-11). Chưa chạy emulator |
+| B07 | Thu hồi thẻ | `CardDetailFragment` (dialog lý do) | [x] | [~] | [ ] | [ ] | MOCK | P1 | Không cần PIN/PUK (đúng spec: chỉ DB) |
+| B08 | Xem lịch sử giao dịch thẻ | `CardDetailFragment` (lịch sử từ mock), `ReaderFragment.secured()` (số bản ghi) | [x] | [~] | [ ] | [ ] | MOCK | P1 | **BLOCKED**: Applet chưa có GET_HISTORY (INS 46) |
+
+### C. Card Profile Management
+
+| ID | Feature | Screen | UI | Logic | API | Tested | Status | Priority | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| C01 | Lưu hồ sơ mã hóa khi phát hành | `IssueCardFragment` | [x] | [~] | [ ] | [ ] | MOCK | P0 | Gửi readerId, không gửi profile bytes; Backend sẽ dựng 100B |
+| C02 | Đọc hồ sơ từ thẻ (sau PIN) | `ReaderFragment.secured()`, `CardDetailFragment` ("Đọc từ thẻ") | [x] | [~] | [ ] | [ ] | MOCK | P0 | `CardRepository.readProtected`; gộp profile+loans+balance (CC-08) |
+| C03 | Cập nhật hồ sơ trên thẻ | `CardEditFragment` (mode profile) | [x] | [~] | [ ] | [ ] | MOCK | P1 | Trường name/faculty/cohort ≠ spec name/dob/class (CC-20); chưa validate byte UTF‑8 |
+| C04 | Cập nhật ảnh thẻ | `CardEditFragment` (mode photo), `utils/PhotoCompressor`, `viewmodel/PhotoViewModel` | [x] | [x] | [ ] | [ ] | PARTIAL | P1 | Nén JPEG ≤ 3.072 B đo byte thật = **IMPLEMENTED — UNVERIFIED**; ghi thẻ = MOCK, chỉ gửi URI + size (CC-13) |
+| C05 | Đọc ảnh từ thẻ | — | [ ] | [ ] | [ ] | [ ] | **NOT FOUND** | P1 | Ảnh hiện từ URI cục bộ; cần `GET /card-sessions/{id}/photo` |
+
+### D. Book Management
+
+| ID | Feature | Screen | UI | Logic | API | Tested | Status | Priority | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| D01 | Thêm sách | `BookFormFragment` | [x] | [~] | [~] | [ ] | MOCK (Remote sẵn) | P1 | `RemoteBookRepository.save` (path cũ) |
+| D02 | Sửa sách | `BookFormFragment` | [x] | [~] | [~] | [ ] | MOCK (Remote sẵn) | P1 | PUT vs spec PATCH |
+| D03 | Tra cứu sách | `BookListFragment`, `AdminBookDetailFragment` | [x] | [~] | [~] | [ ] | MOCK (Remote sẵn) | P1 | |
+| D04 | Quản lý bản sao | `CopyListFragment` | [x] | [~] | [~] | [ ] | MOCK (Remote sẵn) | P1 | Không có thanh lý/xóa |
+| D05 | Theo dõi tồn kho | `BookListFragment`/`AdminBookDetailFragment` (số bản sẵn), `CopyListFragment` (trạng thái) | [x] | [~] | [~] | [ ] | MOCK | P1 | Thiếu trạng thái `RESERVED` theo schema |
+
+### E. Loan Management
+
+| ID | Feature | Screen | UI | Logic | API | Tested | Status | Priority | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| E01 | Borrow Book | `ui/admin/loan/BorrowFragment` (6 bước) | [x] | [~] | [ ] | [~] | MOCK | P0 | Unit test `loanLimitAndOverdue`, `debtThreshold`. **BLOCKED**: Applet chưa có BORROW (INS 40); CC-09 |
+| E02 | Return Book | `ReturnFragment` (7 bước) | [x] | [~] | [ ] | [~] | MOCK | P0 | Unit test `overdueRoundsUp`, `fineDeductsBalanceFirst`. **BLOCKED**: RETURN (INS 42) |
+| E‑x | Lượt mượn đang hoạt động | `ActiveLoansFragment` | [x] | [~] | [ ] | [ ] | MOCK | P1 | Nhắc trả = toast mô phỏng (UI ONLY) |
+
+### F. Wallet & Fine Management
+
+| ID | Feature | Screen | UI | Logic | API | Tested | Status | Priority | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| F01 | Top Up | `ui/admin/wallet/FinanceFragment` | [x] | [~] | [ ] | [~] | MOCK | P1 | Unit test `walletRules`. **BLOCKED**: TOPUP (INS 50) |
+| F02 | Pay Fine | `FinanceFragment` | [x] | [~] | [ ] | [~] | MOCK | P1 | **BLOCKED**: PAY_FINE (INS 52) |
+| F03 | Balance/Debt | CardDetail, Reader (sau PIN), FinOverview | [x] | [~] | [ ] | [ ] | MOCK | P1 | GET_BALANCE (INS 54) chưa có |
+| F04 | Financial History | `TxListFragment`, `WalletFragment` | [x] | [~] | [ ] | [ ] | MOCK | P1 | |
+| F05 | Receipt Details | `TxDetailFragment`, biên lai cuối wizard (`WizardFragment.done`) | [x] | [~] | [ ] | [ ] | MOCK | P1 | Chưa hiển thị receipt 37B/counter theo `card_transactions` |
+
+### G. Transaction & Reconciliation
+
+| ID | Feature | Screen | UI | Logic | API | Tested | Status | Priority | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| G01 | Transaction Log | `TxListFragment`, `TxDetailFragment` | [x] | [~] | [ ] | [ ] | MOCK | P1 | |
+| G02 | Counter Reconciliation | `ReconListFragment`, `ReconDetailFragment` | [x] | [~] | [ ] | [ ] | MOCK | P1 | `COUNTER_MISMATCH` (spec: GAP/REPLAY) |
+| G03 | Balance/Debt Reconciliation | — (chỉ có UNKNOWN_RESULT & counter) | [~] | [ ] | [ ] | [ ] | PARTIAL | P1 | Thiếu BALANCE/DEBT_MISMATCH |
+| G04 | Reconciliation Alerts | AdminHome (cảnh báo), NotificationsFragment, ReconList | [x] | [~] | [ ] | [ ] | MOCK | P1 | |
+| G05 | Revoked Cards | `CardListFragment` (chip "Thu hồi") | [x] | [~] | [ ] | [ ] | MOCK | P1 | Danh sách lọc, hiển thị lý do ở chi tiết |
+
+## 4. Hạ tầng & chức năng hệ thống
+
+| ID | Feature | Location | UI | Logic | API | Tested | Status | Priority | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| S01 | Role-based navigation & guard | `MainActivity`, `navigation/RoleGuard`, `nav_graph.xml` (`access`) | [x] | [x] | [x] | [ ] | IMPLEMENTED — UNVERIFIED | P0 | Role lấy từ `/auth/me` (Remote). 401 giữa phiên → `SessionManager.expire()` → về Login. Banner "CHẾ ĐỘ MÔ PHỎNG" trên màn còn dùng mock. Chưa kiểm tra trên emulator |
+| S02 | HTTP Basic Auth client | `network/CredentialStore`, `network/BasicAuthInterceptor`, `network/ApiClient` | n/a | [x] | [x] | [x] | **IMPLEMENTED — UNVERIFIED REAL BACKEND** | P0 | Credentials chỉ trong RAM, chỉ lưu sau khi xác thực thành công; chỉ gửi tới đúng scheme+host+port Backend; không logging interceptor. Tested: `BasicAuthInterceptorTest` (4) + auth tests |
+| S03 | Retrofit/API layer | `network/*`, `repository/remote/*` | n/a | [x] | [~] | [x] | PARTIAL | P0 | Envelope mới `{data,page,error}`; `RemoteCalls` parse error body + fieldErrors; Auth + Student Remote; Book Remote còn path cũ (Backend chưa có); 5 module khác chưa có Remote |
+| S04 | Error/loading/empty states | `StateView`, `ListScreen`, `view_processing.xml`, `WizardFragment.busyOverlay` | [x] | [x] | [x] | [~] | IMPLEMENTED — UNVERIFIED | P0 | Lỗi HTTP 400/401/403/404/409/422/5xx + mạng → thông điệp tiếng Việt theo `error.code` (test MockWebServer); UI chưa kiểm tra emulator |
+| S05 | Xử lý giao dịch UNKNOWN | `WizardFragment.done`, Recon*, `MockBackend.commit` | [x] | [~] | [ ] | [ ] | MOCK | P0 | Bật qua Settings; cần idempotencyKey (CC-19) |
+| S06 | Card-session phía Backend | — | [ ] | [ ] | [ ] | [ ] | NOT FOUND | P0 | **BLOCKED** OD-01/OD-04 |
+| S07 | Chế độ Demo (mock, reset, mạng nhanh, mất phản hồi) | `ui/common/SettingsFragment`, `demo/*` | [x] | [x] | n/a | [ ] | MOCK (công cụ) | P2 | Giữ lại sau cờ `USE_MOCK` |
+| S08 | Unit/UI tests | `app/src/test/...` | n/a | n/a | n/a | [~] | PARTIAL | P1 | 39 unit test: LibraryRules 6, RemoteAuth 12, RemoteStudent 15, BasicAuthInterceptor 4, Fmt 2 (Mock HTTP). Chưa có test ViewModel/UI/instrumented/Backend thật |
+
+---
+
+## 5. Chi tiết theo chức năng — việc tiếp theo, phụ thuộc, blocker
+
+> Định dạng: **Đã làm** · **Tiếp theo** · **Backend dep** · **Applet dep** · **Blocker** · **Files**
+
+- **U01/A01 Login** — Đã làm (Phase 1): `RemoteAuthRepository` + `CredentialStore` (RAM) + `BasicAuthInterceptor` (giới hạn origin), role từ Backend, bỏ chọn role ở Remote, xử lý 401/locked/disabled/mạng, 401 giữa phiên → về Login. Tiếp theo: chạy thử với Backend thật + tài khoản test; quyết định có cần "ghi nhớ đăng nhập" (Keystore) hay không. Files: `ui/auth/LoginFragment`, `repository/remote/RemoteAuthRepository`, `network/*`, `utils/SessionManager`.
+- **U03/A02/A03 Student** — Đã làm (Phase 1): `RemoteStudentRepository` (search phân trang, get, me, create, PATCH), form theo hợp đồng Backend + fieldErrors. Tiếp theo: kiểm thử Backend thật; UI lọc classDepartment/sort; xóa giá trị trường qua PATCH (cần Backend xác nhận); A04 (`/users`). Files: `ui/admin/reader/*`, `ui/common/ProfileFragment`, `model/Reader`, `viewmodel/PatronViewModel`.
+- **U04/U06–U09 Student views** — Đã làm: UI + mock. Tiếp theo: endpoint `/me/*`, hiển thị `lastSyncedAt`. Backend: loans/wallet/transactions. Files: `ui/student/*`, `ui/common/*`, `viewmodel/StudentViewModel`.
+- **U10 Đổi PIN SV** — Chưa có. Tiếp theo: chờ quyết định luồng (SV đứng tại quầy dùng card-session của admin, hay SV tự tạo session). Applet: CHANGE_PIN có handler. Blocker: OD card-session/ownership.
+- **A04 Trạng thái tài khoản** — Chưa có. Tiếp theo: màn danh sách users + khóa/mở. Backend: `/users`.
+- **B01/B03 Reader** — Đã làm: state machine, UI GET_STATUS + MySQL, gated‑PIN. Tiếp theo: `sessionId`, `CardStatusResponse`, xử lý lỗi Simulator (503/504), trạng thái DESTROYED. Backend: `card-sessions`. Applet: GET_STATUS (cần sửa destroyed C-02). Blocker: OD-01. Files: `ui/admin/card/ReaderFragment`, `viewmodel/ReaderDeviceViewModel`, `res/layout/fragment_reader.xml`, `res/xml/scene_reader.xml`.
+- **B02/C01 Issue** — Đã làm: wizard 6 bước mock. Tiếp theo: DTO spec, idempotencyKey, ảnh qua `PhotoCompressor`, chốt nguồn PUK/CardID. Backend: `/cards/issue`. Applet: ISSUE_CARD (có). Blocker: OD-07. Files: `ui/admin/card/IssueCardFragment`.
+- **B04 VERIFY_PIN** — Đã làm: PinSheet/PinPad, đếm lượt. Tiếp theo: bỏ pinToken, gọi `verify-pin` theo session, map `63Cx/6983/6982`. Files: `ui/components/PinSheet`, `PinPadView`, `viewmodel/CardViewModel`.
+- **B05 Unblock** — Tiếp theo: gộp 1 bước (CC-12). Applet: UNBLOCK (có). Files: `PukFragment`.
+- **B06 Renew** — Tiếp theo: chốt endpoint (CC-11), gửi expiry dạng `YYYY-MM-DD`. Applet: RENEW_CARD **chưa có** → BLOCKED cho tích hợp. Files: `RenewFragment`.
+- **B07/G05 Revoke** — Tiếp theo: `POST /cards/{id}/revoke`. Applet: không.
+- **B08 History** — Applet GET_HISTORY chưa có → BLOCKED.
+- **C02/C03 Profile** — Tiếp theo: endpoint profile, field theo spec, validate byte UTF‑8 (48/32). Applet: GET_INFO/SET_INFO (có).
+- **C04/C05 Photo** — Đã làm: nén thật. Tiếp theo: upload bytes, đọc ảnh từ thẻ, xoay EXIF. Applet: GET/SET_PHOTO (có, cần test chunk C-06).
+- **D01–D05 Books** — Tiếp theo: đổi path `/api/v1`, PATCH, `book-copies`, trạng thái `RESERVED/LOST/DAMAGED`. Backend: books/copies. Files: `ui/admin/book/*`, `repository/remote/RemoteBookRepository`.
+- **E01/E02 Borrow/Return** — Tiếp theo: `/loans/precheck`, `/loans/borrow`, `/loans/{id}/return`, idempotencyKey, xử lý UNKNOWN không retry. Applet: BORROW/RETURN chưa có → BLOCKED. Files: `ui/admin/loan/*`, `viewmodel/LoanViewModel`.
+- **F01–F05 Wallet** — Tiếp theo: `/wallet/topups`, `/wallet/fine-payments`, receipt DTO. Applet: TOPUP/PAY_FINE/GET_BALANCE chưa có → BLOCKED. Files: `ui/admin/wallet/*`, `viewmodel/WalletViewModel`.
+- **G01–G04 Recon** — Tiếp theo: `/transactions`, `/reconciliation/issues`, enum `issue_type` theo schema. Files: `ui/admin/reconciliation/*`, `ui/admin/transaction/*`.
+
+---
+
+## 6. Nhật ký cập nhật
+
+| Ngày | Người/Agent | Thay đổi | Build/Test |
+|---|---|---|---|
+| 02/12/2026 | Android Agent (onboarding) | Tạo checklist baseline từ audit; không sửa source | assemble + unit test: pass (UP-TO-DATE, 6/6); lint: không hoàn thành (thiếu RAM) |
+| 03/12/2026 | Android Agent (Phase 1) | Tích hợp REST Auth (HTTP Basic `/auth/me`) + Student (`/students`, `/students/me`); envelope `{data,page,error}`; banner mô phỏng; 33 test MockWebServer. Xem `ANDROID_PHASE1_IMPLEMENTATION_REPORT.md` | compileDebug ✅, assembleDebug ✅ (remote & `-Psmartlib.remoteAuth=false`), testDebugUnitTest 39/39 ✅; lint không chạy; Backend thật: không chạy được (localhost:8080 không phản hồi); emulator: offline |
