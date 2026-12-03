@@ -3,6 +3,7 @@ package com.smartlibrary.app.repository;
 import com.smartlibrary.app.network.ApiClient;
 import com.smartlibrary.app.network.CredentialStore;
 import com.smartlibrary.app.repository.remote.RemoteAuthRepository;
+import com.smartlibrary.app.repository.remote.RemoteCardSessionRepository;
 import com.smartlibrary.app.repository.remote.RemoteCalls;
 import com.smartlibrary.app.repository.remote.RemoteStudentRepository;
 import com.smartlibrary.app.utils.SessionManager;
@@ -24,6 +25,7 @@ import com.smartlibrary.app.repository.remote.RemoteBookRepository;
 /**
  * Service locator: chọn triển khai mock hoặc Retrofit THEO MODULE.
  * Auth + Sinh viên: REST khi ApiConfig.REMOTE_AUTH / REMOTE_STUDENTS (Phase 1).
+ * Đầu đọc ảo (Card Session, trước VERIFY_PIN): REST khi ApiConfig.REMOTE_CARD_SESSION (M1).
  * Sách, Thẻ, Mượn/Trả, Ví, Giao dịch, Đối soát: vẫn Mock (Chế độ mô phỏng) — không phải dữ liệu Backend.
  */
 public final class RepositoryProvider {
@@ -57,6 +59,20 @@ public final class RepositoryProvider {
         }
         return readers;
     }
+
+    private static CardSessionRepository cardSessions;
+
+    /** Card Session thật; null khi Chế độ Demo (đầu đọc mô phỏng dùng cards() mock). */
+    public static synchronized CardSessionRepository cardSessions() {
+        if (!ApiConfig.REMOTE_CARD_SESSION) return null;
+        if (cardSessions == null) {
+            cardSessions = new RemoteCardSessionRepository(ApiClient.service(),
+                    new RemoteCalls(RepositoryProvider::onSessionRejected), CredentialStore.app());
+        }
+        return cardSessions;
+    }
+
+    public static boolean isRemoteCardSession() { return ApiConfig.REMOTE_CARD_SESSION; }
 
     private static ReaderRepository demoReaders;
 

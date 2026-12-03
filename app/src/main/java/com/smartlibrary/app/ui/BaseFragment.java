@@ -99,8 +99,8 @@ public abstract class BaseFragment extends Fragment {
     }
 
     protected void logout() {
+        device().reset(); // đóng Card Session khi credentials còn hiệu lực
         RepositoryProvider.auth().logout();
-        device().reset();
         nav().navigate(R.id.login, null, new NavOptions.Builder().setPopUpTo(R.id.nav_graph, true).build());
     }
 }

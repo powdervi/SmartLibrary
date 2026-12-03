@@ -54,6 +54,28 @@ public final class RemoteCalls {
         enqueue(call, env -> mapper.map(env.data), cb);
     }
 
+    /** Endpoint trả 204 không body (DELETE). sessionCall=false: 401 không làm hết phiên đăng nhập. */
+    public void enqueueNoContent(Call<Void> call, boolean sessionCall, RepoCallback<Void> cb) {
+        call.enqueue(new Callback<Void>() {
+            @Override
+            public void onResponse(Call<Void> c, Response<Void> response) {
+                cb.onResult(toNoContentResult(response, sessionCall));
+            }
+
+            @Override
+            public void onFailure(Call<Void> c, Throwable t) {
+                cb.onResult(networkFailure(t));
+            }
+        });
+    }
+
+    Result<Void> toNoContentResult(Response<Void> response, boolean sessionCall) {
+        if (response.isSuccessful()) return Result.ok(null);
+        Result<Void> fail = parseError(response.code(), response.errorBody());
+        if (sessionCall && response.code() == 401 && onSessionRejected != null) onSessionRejected.run();
+        return fail;
+    }
+
     <T, R> Result<R> toResult(Response<ApiEnvelope<T>> response, Mapper<ApiEnvelope<T>, R> mapper, boolean sessionCall) {
         if (!response.isSuccessful()) {
             Result<R> fail = parseError(response.code(), response.errorBody());
@@ -117,6 +139,19 @@ public final class RemoteCalls {
             case "STUDENT_CODE_ALREADY_EXISTS": return "MSSV đã tồn tại.";
             case "DATA_CONFLICT": return "Dữ liệu xung đột với bản ghi hiện có. Tải lại rồi thử lại.";
             case "RESOURCE_NOT_FOUND": return "Không tìm thấy tài nguyên yêu cầu.";
+            // Card Session (CardGateway) — REST_API_CONTRACT_CURRENT §5
+            case "CARD_READER_BUSY": return "Đầu đọc đang bận (đang có phiên khác). Thử lại sau giây lát.";
+            case "CARD_NOT_PRESENT": return "Không có thẻ trong đầu đọc. Đặt thẻ vào đầu đọc ảo rồi thử lại.";
+            case "CARD_SESSION_NOT_FOUND": return "Phiên làm việc với thẻ đã hết hạn hoặc đã đóng. Cắm lại thẻ để mở phiên mới.";
+            case "CARD_READER_NOT_FOUND": return "Không tìm thấy đầu đọc đã cấu hình trên Backend.";
+            case "CARD_READER_UNAVAILABLE": return "Đầu đọc không khả dụng (CardGateway/PC-SC chưa sẵn sàng).";
+            case "CARD_MISMATCH": return "Thẻ trong đầu đọc đã thay đổi. Phiên đã đóng — cắm lại thẻ.";
+            case "CARD_NOT_FOUND": return "Không tìm thấy thẻ.";
+            case "CARD_TIMEOUT": return "Thẻ không phản hồi kịp thời. Phiên đã bị huỷ — cắm lại thẻ.";
+            case "CARD_COMMUNICATION_FAILED": return "Mất liên lạc với thẻ. Phiên đã bị huỷ — cắm lại thẻ.";
+            case "CARD_APPLET_NOT_FOUND": return "Thẻ chưa cài applet Thư viện.";
+            case "CARD_COMMAND_REJECTED": return "Thẻ từ chối lệnh" + (serverMessage == null ? "." : " (" + serverMessage + ").");
+            case "CARD_RESPONSE_INVALID": return "Thẻ trả dữ liệu không đúng định dạng.";
             default: break;
         }
         String detail = serverMessage == null || serverMessage.isEmpty() ? "" : " (" + serverMessage + ")";

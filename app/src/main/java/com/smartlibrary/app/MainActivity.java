@@ -81,6 +81,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void onSessionExpired() {
         if (isFinishing() || isDestroyed()) return;
+        new androidx.lifecycle.ViewModelProvider(this).get(com.smartlibrary.app.viewmodel.ReaderDeviceViewModel.class).dropLocalSession();
         nav.navigate(R.id.login, null, new NavOptions.Builder().setPopUpTo(R.id.nav_graph, true).build());
         Snackbar.make(b.getRoot(), R.string.session_expired, Snackbar.LENGTH_LONG).show();
     }
@@ -118,7 +119,8 @@ public class MainActivity extends AppCompatActivity {
             b.bottomNav.setItemActiveIndicatorColor(getColorStateList(isAdmin ? R.color.sl_admin_pill : R.color.sl_green_soft));
         }
         b.bottomNav.setVisibility(tab && user != null ? View.VISIBLE : View.GONE);
-        b.simBanner.setVisibility(RepositoryProvider.isMixedMode() && user != null && !REAL_DATA.contains(id) ? View.VISIBLE : View.GONE);
+        b.simBanner.setVisibility(RepositoryProvider.isMixedMode() && user != null && !REAL_DATA.contains(id)
+                && !(id == R.id.reader && RepositoryProvider.isRemoteCardSession()) ? View.VISIBLE : View.GONE);
         if (tab) {
             syncingMenu = true;
             if (b.bottomNav.getMenu().findItem(id) != null) b.bottomNav.setSelectedItemId(id);

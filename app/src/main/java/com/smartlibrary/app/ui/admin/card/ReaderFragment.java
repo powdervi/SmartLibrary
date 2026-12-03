@@ -21,6 +21,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator;
 
+import java.util.List;
+
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
 import com.smartlibrary.app.R;
@@ -28,6 +30,9 @@ import com.smartlibrary.app.databinding.FragmentReaderBinding;
 import com.smartlibrary.app.databinding.ItemEntityBinding;
 import com.smartlibrary.app.demo.LibraryRules;
 import com.smartlibrary.app.model.BookCopy;
+import com.smartlibrary.app.model.CardSession;
+import com.smartlibrary.app.model.ChipStatus;
+import com.smartlibrary.app.model.VirtualReader;
 import com.smartlibrary.app.model.CardProtectedData;
 import com.smartlibrary.app.model.CardStatus;
 import com.smartlibrary.app.model.SmartCard;
@@ -40,6 +45,7 @@ import com.smartlibrary.app.ui.components.Steps;
 import com.smartlibrary.app.ui.components.TopBar;
 import com.smartlibrary.app.utils.Fmt;
 import com.smartlibrary.app.utils.Ui;
+import com.smartlibrary.app.viewmodel.CardSessionLifecycle;
 import com.smartlibrary.app.viewmodel.ReaderDeviceViewModel;
 import com.smartlibrary.app.viewmodel.ReaderDeviceViewModel.State;
 
@@ -47,6 +53,7 @@ import com.smartlibrary.app.viewmodel.ReaderDeviceViewModel.State;
  * Đầu đọc thẻ ảo (Flow 1). Hoạt ảnh cắm/rút bằng MotionLayout, đèn LED nhấp nháy khi kết nối.
  * Kết nối thực chất là yêu cầu Backend đọc thẻ — không có APDU trong ứng dụng.
  * Sau khi cắm chỉ hiện GET_STATUS + tra cứu MySQL; dữ liệu bảo vệ trên chip cần chủ thẻ xác thực PIN.
+ * Remote (M1): Card Session thật — chọn Virtual Reader, Insert = POST /card-sessions, Eject = DELETE.
  */
 public class ReaderFragment extends BaseFragment {
     private FragmentReaderBinding b;
@@ -68,8 +75,8 @@ public class ReaderFragment extends BaseFragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle s) {
         TopBar.setup(b.bar, true, "Đầu đọc thẻ ảo", 0, null);
-        TopBar.meta(b.bar, "READER-01");
         dev = device();
+        TopBar.meta(b.bar, dev.isRemote() ? "CARD SESSION" : "READER-01");
         last = null;
         revealed = 0;
         dev.state().observe(getViewLifecycleOwner(), this::render);
@@ -77,7 +84,27 @@ public class ReaderFragment extends BaseFragment {
         dev.secured().observe(getViewLifecycleOwner(), d -> rerenderConnected());
         dev.reading().observe(getViewLifecycleOwner(), r -> rerenderConnected());
         dev.readError().observe(getViewLifecycleOwner(), e -> { String m = e.take(); if (m != null) error(m); });
-        observeData(dev::refresh);
+        if (dev.isRemote()) {
+            dev.remoteSession().observe(getViewLifecycleOwner(), l -> rerenderConnected());
+            dev.readers().observe(getViewLifecycleOwner(), l -> rerenderIdle());
+            dev.readersLoading().observe(getViewLifecycleOwner(), l -> rerenderIdle());
+            dev.readersError().observe(getViewLifecycleOwner(), l -> rerenderIdle());
+            State st = dev.state().getValue();
+            if (st == State.EMPTY || st == State.REMOVED) dev.loadReaders();
+        } else {
+            observeData(dev::refresh);
+        }
+    }
+
+    private void rerenderIdle() {
+        State st = dev.state().getValue();
+        if (st == State.EMPTY || st == State.REMOVED) render(st);
+    }
+
+    @Nullable
+    private CardSession remoteSession() {
+        CardSessionLifecycle l = dev.remoteSession().getValue();
+        return l == null ? null : l.session();
     }
 
     private void rerenderConnected() { if (dev.state().getValue() == State.CONNECTED) render(State.CONNECTED); }
@@ -98,7 +125,11 @@ public class ReaderFragment extends BaseFragment {
         if (st != last) moveCard(st, animate);
         last = st;
         SmartCard c = dev.card().getValue();
-        if (c != null) {
+        CardSession rs = dev.isRemote() ? remoteSession() : null;
+        if (rs != null) {
+            b.rdCard.rcName.setText(rs.status.isBlank() ? "Thẻ trắng" : "Thẻ · " + rs.status.appletState);
+            b.rdCard.rcCid.setText(rs.status.cardUid);
+        } else if (c != null) {
             b.rdCard.rcName.setText(c.holderName == null ? "Thẻ trắng" : c.holderName);
             b.rdCard.rcCid.setText(c.cardNo);
         }
@@ -107,8 +138,8 @@ public class ReaderFragment extends BaseFragment {
         switch (st) {
             case PLACING: case INSERTING: led = R.color.sl_led_wait; screen = "INSERTING"; sub = "Đang cắm thẻ…"; break;
             case CONNECTING: led = R.color.sl_led_wait; screen = "CONNECTING"; sub = "Backend → CardGateway"; break;
-            case CONNECTED: led = R.color.sl_led_ok; screen = "CONNECTED"; sub = c == null ? "" : c.cardNo; break;
-            case ERROR: led = R.color.sl_led_err; screen = "NO RESPONSE"; sub = "Thẻ không phản hồi"; break;
+            case CONNECTED: led = R.color.sl_led_ok; screen = "CONNECTED"; sub = rs != null ? rs.status.cardUid : c == null ? "" : c.cardNo; break;
+            case ERROR: led = R.color.sl_led_err; screen = dev.isRemote() ? "ERROR" : "NO RESPONSE"; sub = dev.isRemote() ? remoteErrorCode() : "Thẻ không phản hồi"; break;
             case REMOVING: led = R.color.sl_led_wait; screen = "EJECTING"; sub = "Đang rút thẻ…"; break;
             default: led = R.color.sl_led_off; screen = "NO CARD"; sub = "Chờ thẻ";
         }
@@ -178,6 +209,11 @@ public class ReaderFragment extends BaseFragment {
     private void panel(State st, SmartCard c) {
         LinearLayout p = b.rdPanel;
         p.removeAllViews();
+        boolean busy = st == State.PLACING || st == State.INSERTING || st == State.CONNECTING || st == State.REMOVING;
+        if (dev.isRemote() && !busy) {
+            remotePanel(p, st);
+            return;
+        }
         switch (st) {
             case EMPTY:
             case REMOVED: {
@@ -497,6 +533,148 @@ public class ReaderFragment extends BaseFragment {
         });
         grow.start();
         v.animate().alpha(1f).translationY(0).setStartDelay(120).setDuration(350).setInterpolator(new FastOutSlowInInterpolator()).start();
+    }
+
+    // ---------- Remote: Card Session REST (M1) ----------
+
+    private String remoteErrorCode() {
+        CardSessionLifecycle l = dev.remoteSession().getValue();
+        return l == null || l.errorCode() == null ? "" : l.errorCode();
+    }
+
+    private void remotePanel(LinearLayout p, State st) {
+        switch (st) {
+            case CONNECTED: {
+                CardSession s = remoteSession();
+                if (s == null) return;
+                remoteStatus(p, s);
+                remoteLocked(p, s.status);
+                arch(p);
+                CardSessionLifecycle l = dev.remoteSession().getValue();
+                boolean refreshing = l != null && l.isRefreshing();
+                LinearLayout r = row(p);
+                button(r, "Rút thẻ · đóng phiên", false, 1, v -> dev.eject());
+                MaterialButton again = button(r, refreshing ? "Đang đọc…" : "Đọc lại trạng thái", true, 1, v -> dev.refreshStatus());
+                again.setEnabled(!refreshing);
+                break;
+            }
+            case ERROR: {
+                String msg = dev.error().getValue();
+                String code = remoteErrorCode();
+                TextView err = Steps.note(p, "Không có phiên làm việc với thẻ\n" + (msg == null ? "" : msg)
+                        + (code.isEmpty() ? "" : "\nMã lỗi: " + code), Steps.Tone.RED);
+                Ui.shake(err);
+                LinearLayout r = row(p);
+                button(r, "Chọn đầu đọc", false, 1, v -> dev.acknowledge());
+                button(r, "Thử lại", true, 1, v -> dev.retry());
+                break;
+            }
+            default: readerPicker(p, st == State.REMOVED);
+        }
+    }
+
+    /** Danh sách Virtual Reader do Backend báo; chỉ đầu đọc {@code configured} mở được phiên. */
+    private void readerPicker(LinearLayout p, boolean removed) {
+        center(p, removed ? "Đã rút thẻ · phiên đã đóng" : "Chọn đầu đọc ảo", 18, R.color.sl_navy, true);
+        center(p, removed ? "Backend đã reset thẻ và giải phóng đầu đọc."
+                : "Đầu đọc PC/SC do Backend báo. Đặt thẻ vào đầu đọc trong JCIDE rồi nhấn Cắm thẻ.", 13, R.color.sl_text_muted, false);
+        if (Boolean.TRUE.equals(dev.readersLoading().getValue())) {
+            LinearLayout box = new LinearLayout(requireContext());
+            box.setGravity(Gravity.CENTER_HORIZONTAL);
+            box.setPadding(0, Ui.dp(requireContext(), 12), 0, 0);
+            box.addView(spinner());
+            p.addView(box);
+            return;
+        }
+        String err = dev.readersError().getValue();
+        List<VirtualReader> list = dev.readers().getValue();
+        if (err != null) {
+            Steps.note(p, err, Steps.Tone.RED);
+        } else if (list != null && list.isEmpty()) {
+            Steps.note(p, "Backend không báo đầu đọc nào (PC/SC đang tắt hoặc JCIDE chưa chạy).", Steps.Tone.AMBER);
+        } else if (list != null) {
+            String sel = dev.selectedReader();
+            for (VirtualReader v : list) {
+                boolean chosen = v.name.equals(sel);
+                String text = v.name + "\n" + (v.cardPresent ? "Có thẻ" : "Không có thẻ")
+                        + (v.configured ? " · đầu đọc của Backend" : " · chưa cấu hình");
+                MaterialButton btn = button(row(p), text, chosen, 1, x -> dev.selectReader(v.name));
+                btn.setEnabled(v.configured);
+            }
+        }
+        LinearLayout r = row(p);
+        button(r, "Tải lại", false, 1, v -> dev.loadReaders());
+        MaterialButton insert = button(r, "Cắm thẻ · mở phiên", true, 1.4f, v -> dev.openSession());
+        insert.setIconResource(R.drawable.ic_card);
+        insert.setEnabled(dev.selectedReader() != null);
+        Ui.slideIn(p, 0);
+    }
+
+    private static int appletColor(ChipStatus c) {
+        switch (c.appletState) {
+            case ChipStatus.ACTIVE: return R.color.sl_green_text;
+            case ChipStatus.PIN_BLOCKED: case ChipStatus.DESTROYED: return R.color.sl_red;
+            default: return R.color.sl_text_muted;
+        }
+    }
+
+    /** Chỉ hiển thị đúng những gì Backend vừa đọc bằng GET_STATUS + tra cứu MySQL. */
+    private void remoteStatus(LinearLayout p, CardSession s) {
+        ChipStatus c = s.status;
+        LinearLayout card = Steps.infoCard(p, 0);
+        card.setShowDividers(LinearLayout.SHOW_DIVIDER_NONE);
+        source(card, R.drawable.ic_memory, "JAVA CARD · GET_STATUS", R.color.sl_bg_note, R.color.sl_admin);
+        LinearLayout g = grid(card, 14);
+        LinearLayout r1 = pair(g);
+        cell(r1, "CardUID", c.cardUid, R.color.sl_navy, 13, true);
+        cell(r1, "Applet State", c.appletState, appletColor(c), 12, true);
+        LinearLayout r2 = pair(g);
+        cell(r2, "Lần thử PIN còn lại", c.pinTriesLeft <= 0 ? "0 · đã khóa" : String.valueOf(c.pinTriesLeft),
+                c.pinTriesLeft <= 0 ? R.color.sl_red : R.color.sl_navy, 15, false);
+        cell(r2, "Lần thử PUK còn lại", String.valueOf(c.pukTriesLeft),
+                c.pukTriesLeft <= 2 ? R.color.sl_red : R.color.sl_navy, 15, false);
+
+        source(card, R.drawable.ic_database, "BACKEND · MYSQL (tra theo CardID)", R.color.sl_bg_note, R.color.sl_blue);
+        LinearLayout info = new LinearLayout(requireContext());
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setDividerDrawable(requireContext().getDrawable(R.drawable.divider));
+        info.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
+        card.addView(info);
+        Rows.add(info, "Thẻ trong hệ thống", c.cardId != null ? "#" + c.cardId
+                : c.isBlank() ? "Thẻ trắng · chưa phát hành" : "Chưa đăng ký trong MySQL");
+        Rows.add(info, "Sinh viên", c.studentId == null ? "—" : "#" + c.studentId);
+        Rows.add(info, "Đọc lúc", Fmt.isoInstant(c.readAt));
+        Rows.mono(info, "Phiên", shortId(s.sessionId));
+        Rows.add(info, "Đầu đọc", s.readerName == null ? "—" : s.readerName);
+        Rows.add(info, "Tự đóng khi không dùng", s.idleExpiresAt != null ? "lúc " + Fmt.isoInstant(s.idleExpiresAt) : "2 phút sau lần dùng cuối");
+        Ui.slideIn(card, 0);
+    }
+
+    private static String shortId(String id) { return id == null ? "—" : id.length() > 8 ? id.substring(0, 8) + "…" : id; }
+
+    /** Trước VERIFY_PIN: không có dữ liệu bảo vệ; Backend chưa có API xác thực PIN nên không có nút. */
+    private void remoteLocked(LinearLayout p, ChipStatus c) {
+        LinearLayout box = new LinearLayout(requireContext());
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setBackgroundResource(R.drawable.bg_dashed_box);
+        int pad = Ui.dp(requireContext(), 14);
+        box.setPadding(pad, pad, pad, pad);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(requireContext(), 12);
+        p.addView(box, lp);
+        ImageView ic = new ImageView(requireContext());
+        ic.setImageResource(R.drawable.ic_lock);
+        ic.setImageTintList(ColorStateList.valueOf(Ui.color(requireContext(), R.color.sl_admin)));
+        box.addView(ic, new LinearLayout.LayoutParams(Ui.dp(requireContext(), 28), Ui.dp(requireContext(), 28)));
+        TextView t = center(box, "Sách đang mượn, số dư, nợ và hồ sơ trên thẻ chỉ được đọc sau VERIFY_PIN. "
+                + "Backend chưa có API xác thực PIN nên chưa hiển thị dữ liệu bảo vệ.", 12, R.color.sl_text_body, false);
+        t.setPadding(0, Ui.dp(requireContext(), 8), 0, 0);
+        t.setLineSpacing(0, 1.3f);
+        if (ChipStatus.PIN_BLOCKED.equals(c.appletState) || c.pinTriesLeft <= 0) {
+            center(box, "PIN đã bị khóa · cần mở khóa bằng PUK tại quầy", 12, R.color.sl_red, true)
+                    .setPadding(0, Ui.dp(requireContext(), 10), 0, 0);
+        }
     }
 
     /** Chú thích đường đi dữ liệu theo kiến trúc hệ thống. */

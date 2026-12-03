@@ -7,13 +7,22 @@ import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
 import com.smartlibrary.app.model.CardProtectedData;
+import com.smartlibrary.app.model.VirtualReader;
 import com.smartlibrary.app.model.SmartCard;
 import com.smartlibrary.app.repository.RepositoryProvider;
 import com.smartlibrary.app.utils.Event;
 
+import java.util.List;
+
 /**
- * Đầu đọc thẻ ảo (dùng chung toàn Activity). Đây chỉ là mô phỏng: việc "đọc thẻ"
- * thực chất là yêu cầu REST để Backend đọc thẻ qua CardGateway.
+ * Đầu đọc thẻ ảo (dùng chung toàn Activity).
+ * <ul>
+ *   <li><b>Remote</b> ({@link RepositoryProvider#isRemoteCardSession()}): Card Session thật qua REST —
+ *       chọn Virtual Reader, Insert = POST /card-sessions, Eject = DELETE, đọc lại = GET status.
+ *       Chỉ GET_STATUS; dữ liệu bảo vệ chưa đọc được (VERIFY_PIN chưa có trên Backend).</li>
+ *   <li><b>Demo</b>: mô phỏng bằng {@code cards()} mock như trước.</li>
+ * </ul>
+ * Android không gửi APDU; Backend điều phối CardGateway.
  */
 public class ReaderDeviceViewModel extends BaseViewModel {
     public enum State { EMPTY, PLACING, INSERTING, CONNECTING, CONNECTED, ERROR, REMOVING, REMOVED }
@@ -27,6 +36,103 @@ public class ReaderDeviceViewModel extends BaseViewModel {
     private final MutableLiveData<Boolean> reading = new MutableLiveData<>(false);
     private final MutableLiveData<Event<String>> readError = new MutableLiveData<>();
     private String cardId;
+
+    // ---- Remote: Card Session REST ----
+    private final boolean remote = RepositoryProvider.isRemoteCardSession();
+    private final CardSessionLifecycle life;
+    private final MutableLiveData<CardSessionLifecycle> remoteSession = new MutableLiveData<>();
+    private final MutableLiveData<List<VirtualReader>> readers = new MutableLiveData<>();
+    private final MutableLiveData<Boolean> readersLoading = new MutableLiveData<>(false);
+    private final MutableLiveData<String> readersError = new MutableLiveData<>();
+    private String selectedReader;
+
+    public ReaderDeviceViewModel() {
+        if (remote) {
+            life = new CardSessionLifecycle(RepositoryProvider.cardSessions());
+            life.setListener(new CardSessionLifecycle.Listener() {
+                @Override public void onChanged() { syncRemote(); }
+
+                @Override public void onNotice(String message) { readError.setValue(new Event<>(message)); }
+            });
+        } else {
+            life = null;
+        }
+    }
+
+    public boolean isRemote() { return remote; }
+
+    public LiveData<CardSessionLifecycle> remoteSession() { return remoteSession; }
+
+    public LiveData<List<VirtualReader>> readers() { return readers; }
+
+    public LiveData<Boolean> readersLoading() { return readersLoading; }
+
+    public LiveData<String> readersError() { return readersError; }
+
+    public String selectedReader() { return selectedReader; }
+
+    public void selectReader(String name) {
+        selectedReader = name;
+        readers.setValue(readers.getValue());
+    }
+
+    /** GET /api/v1/virtual-readers (không chiếm đầu đọc). */
+    public void loadReaders() {
+        if (!remote || Boolean.TRUE.equals(readersLoading.getValue())) return;
+        readersLoading.setValue(true);
+        RepositoryProvider.cardSessions().readers(r -> {
+            readersLoading.setValue(false);
+            if (!r.isOk()) {
+                readersError.setValue(r.message);
+                return;
+            }
+            readersError.setValue(null);
+            String keep = null, configured = null;
+            for (VirtualReader v : r.data) {
+                if (v.name.equals(selectedReader)) keep = v.name;
+                if (v.configured && configured == null) configured = v.name;
+            }
+            selectedReader = keep != null ? keep : configured;
+            readers.setValue(r.data);
+        });
+    }
+
+    /** Insert: POST /card-sessions trên đầu đọc đã chọn. Bỏ qua nếu đang có phiên/thao tác. */
+    public boolean openSession() {
+        return remote && life.open(selectedReader);
+    }
+
+    /** GET status (người dùng chủ động; không polling). */
+    public void refreshStatus() { if (remote) life.refresh(); }
+
+    /** Sau lỗi/đã rút: về màn chọn đầu đọc. */
+    public void acknowledge() {
+        if (!remote) { reset(); return; }
+        life.acknowledge();
+        loadReaders();
+    }
+
+    /** 401 toàn cục: credentials đã mất, chỉ bỏ phiên cục bộ. */
+    public void dropLocalSession() {
+        if (!remote) { reset(); return; }
+        life.dropLocal();
+        syncRemote();
+    }
+
+    private void syncRemote() {
+        State st;
+        switch (life.phase()) {
+            case OPENING: st = State.CONNECTING; break;
+            case CONNECTED: st = State.CONNECTED; break;
+            case CLOSING: st = State.REMOVING; break;
+            case CLOSED: st = State.REMOVED; break;
+            case FAILED: st = State.ERROR; break;
+            default: st = State.EMPTY;
+        }
+        error.setValue(life.errorMessage());
+        remoteSession.setValue(life);
+        if (state.getValue() != st) state.setValue(st);
+    }
 
     public LiveData<State> state() { return state; }
 
@@ -42,6 +148,7 @@ public class ReaderDeviceViewModel extends BaseViewModel {
 
     /** Sau khi PIN đúng: Backend đọc dữ liệu bảo vệ qua CardGateway (mã phiên bị tiêu thụ). */
     public void readProtected(String token) {
+        if (remote) return; // VERIFY_PIN/GET_INFO chưa có trên Backend (M7)
         String id = cardId;
         if (id == null || state.getValue() != State.CONNECTED) return;
         reading.setValue(true);
@@ -55,12 +162,13 @@ public class ReaderDeviceViewModel extends BaseViewModel {
 
     private void lock() { if (secured.getValue() != null) secured.setValue(null); }
 
-    public String connectedCardId() { return state.getValue() == State.CONNECTED ? cardId : null; }
+    public String connectedCardId() { return remote ? null : state.getValue() == State.CONNECTED ? cardId : null; }
 
-    public SmartCard connectedCard() { return state.getValue() == State.CONNECTED ? card.getValue() : null; }
+    public SmartCard connectedCard() { return remote ? null : state.getValue() == State.CONNECTED ? card.getValue() : null; }
 
     /** Đặt thẻ → cắm vào khe → Backend kết nối → kết quả. */
     public void insert(SmartCard c) {
+        if (remote) return;
         main.removeCallbacksAndMessages(null);
         cardId = c.id;
         lock();
@@ -70,7 +178,7 @@ public class ReaderDeviceViewModel extends BaseViewModel {
         main.postDelayed(this::connect, 1050);
     }
 
-    public void retry() { connect(); }
+    public void retry() { if (remote) openSession(); else connect(); }
 
     private void connect() {
         state.setValue(State.CONNECTING);
@@ -88,6 +196,7 @@ public class ReaderDeviceViewModel extends BaseViewModel {
 
     /** Làm mới thông tin thẻ đang cắm sau mỗi giao dịch. */
     public void refresh() {
+        if (remote) return; // không tự gọi đầu đọc thật khi dữ liệu mock thay đổi
         if (state.getValue() != State.CONNECTED || cardId == null) return;
         RepositoryProvider.cards().get(cardId, r -> {
             if (!r.isOk() || state.getValue() != State.CONNECTED) return;
@@ -99,13 +208,20 @@ public class ReaderDeviceViewModel extends BaseViewModel {
     }
 
     public void eject() {
+        if (remote) { life.close(); return; }
         main.removeCallbacksAndMessages(null);
         lock();
         state.setValue(State.REMOVING);
         main.postDelayed(() -> { cardId = null; state.setValue(State.REMOVED); }, 650);
     }
 
+    /** Đăng xuất/đặt lại: Remote = DELETE phiên best-effort (gọi TRƯỚC khi xoá credentials). */
     public void reset() {
+        if (remote) {
+            life.release();
+            syncRemote();
+            return;
+        }
         main.removeCallbacksAndMessages(null);
         cardId = null;
         lock();
@@ -114,5 +230,8 @@ public class ReaderDeviceViewModel extends BaseViewModel {
     }
 
     @Override
-    protected void onCleared() { main.removeCallbacksAndMessages(null); }
+    protected void onCleared() {
+        main.removeCallbacksAndMessages(null);
+        if (remote) life.release();
+    }
 }

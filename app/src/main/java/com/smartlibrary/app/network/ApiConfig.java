@@ -19,6 +19,9 @@ public final class ApiConfig {
     /** Module Sinh viên (/api/v1/students) qua REST. Cần REMOTE_AUTH vì API yêu cầu HTTP Basic. */
     public static final boolean REMOTE_STUDENTS = BuildConfig.REMOTE_AUTH && BuildConfig.REMOTE_STUDENTS;
 
+    /** Đầu đọc ảo qua Card Session REST (/api/v1/virtual-readers, /card-sessions). Chỉ ADMIN; cần REMOTE_AUTH. */
+    public static final boolean REMOTE_CARD_SESSION = BuildConfig.REMOTE_AUTH && BuildConfig.REMOTE_CARD_SESSION;
+
     /** Địa chỉ Backend (debug mặc định http://10.0.2.2:8080/ = máy host của emulator). */
     public static final String BASE_URL = BuildConfig.API_BASE_URL;
 

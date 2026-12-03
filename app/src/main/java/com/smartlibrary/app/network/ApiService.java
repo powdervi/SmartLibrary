@@ -7,17 +7,22 @@ import com.smartlibrary.app.model.SmartCard;
 import com.smartlibrary.app.network.dto.AccountResponse;
 import com.smartlibrary.app.network.dto.BookRequest;
 import com.smartlibrary.app.network.dto.BorrowRequest;
+import com.smartlibrary.app.network.dto.CardSessionResponse;
+import com.smartlibrary.app.network.dto.ChipStatusResponse;
 import com.smartlibrary.app.network.dto.CopyRequest;
 import com.smartlibrary.app.network.dto.CreateStudentRequest;
 import com.smartlibrary.app.network.dto.MoneyRequest;
+import com.smartlibrary.app.network.dto.OpenCardSessionRequest;
 import com.smartlibrary.app.network.dto.PinRequest;
 import com.smartlibrary.app.network.dto.StudentResponse;
 import com.smartlibrary.app.network.dto.UpdateStudentRequest;
+import com.smartlibrary.app.network.dto.VirtualReaderResponse;
 
 import java.util.List;
 
 import retrofit2.Call;
 import retrofit2.http.Body;
+import retrofit2.http.DELETE;
 import retrofit2.http.GET;
 import retrofit2.http.Header;
 import retrofit2.http.PATCH;
@@ -58,6 +63,25 @@ public interface ApiService {
 
     @PATCH("api/v1/students/{id}")
     Call<ApiEnvelope<StudentResponse>> updateStudent(@Path("id") long id, @Body UpdateStudentRequest body);
+
+    // ===== Virtual readers & Card sessions (ADMIN) — ĐÃ ĐỐI CHIẾU Backend (CardSessionController) =====
+
+    @GET("api/v1/virtual-readers")
+    Call<ApiEnvelope<List<VirtualReaderResponse>>> virtualReaders();
+
+    /** 201. Body tuỳ chọn; mở kết nối + SELECT AID + GET_STATUS trên Backend. */
+    @POST("api/v1/card-sessions")
+    Call<ApiEnvelope<CardSessionResponse>> openCardSession(@Body OpenCardSessionRequest body);
+
+    @GET("api/v1/card-sessions/{sessionId}/status")
+    Call<ApiEnvelope<ChipStatusResponse>> cardSessionStatus(@Path("sessionId") String sessionId);
+
+    /**
+     * 204, không body. Header Authorization truyền tường minh (lấy lúc gọi) để vẫn đóng được phiên
+     * khi đăng xuất ngay sau đó; null = interceptor tự gắn credentials hiện tại.
+     */
+    @DELETE("api/v1/card-sessions/{sessionId}")
+    Call<Void> closeCardSession(@Path("sessionId") String sessionId, @Header("Authorization") String authorization);
 
     // ===== CHƯA ĐỐI CHIẾU — Backend chưa có các endpoint dưới đây (xem docs/ANDROID_API_INVENTORY.md) =====
 

@@ -1,11 +1,13 @@
 // Cấu hình tích hợp Backend (ghi đè bằng -P hoặc gradle.properties):
 //   smartlib.remoteAuth=true|false      Auth qua REST (HTTP Basic) hay Chế độ Demo
 //   smartlib.remoteStudents=true|false  Module Sinh viên qua REST (cần remoteAuth=true)
+//   smartlib.remoteCardSession=true|false  Đầu đọc ảo qua Card Session REST (cần remoteAuth=true)
 //   smartlib.debugApiUrl=http://10.0.2.2:8080/   (debug, cleartext chỉ cho host local)
 //   smartlib.releaseApiUrl=https://...           (release, bắt buộc HTTPS)
 fun prop(name: String, def: String): String = (project.findProperty(name) as String?) ?: def
 val remoteAuth = prop("smartlib.remoteAuth", "true").toBoolean()
 val remoteStudents = prop("smartlib.remoteStudents", "true").toBoolean()
+val remoteCardSession = prop("smartlib.remoteCardSession", "true").toBoolean()
 
 plugins {
     alias(libs.plugins.android.application)
@@ -28,6 +30,7 @@ android {
 
         buildConfigField("boolean", "REMOTE_AUTH", remoteAuth.toString())
         buildConfigField("boolean", "REMOTE_STUDENTS", remoteStudents.toString())
+        buildConfigField("boolean", "REMOTE_CARD_SESSION", remoteCardSession.toString())
     }
 
     buildFeatures {
