@@ -1,5 +1,7 @@
 # M1 — ANDROID REAL E2E RESULT
 
+> **CẬP NHẬT 15:54–15:59 (retest sau Backend P0 fix `ab5b207`):** E2E-01 **ĐÃ SỬA** — GET_STATUS đọc lại 3/3 lần PASS trong một phiên (khoảng nghỉ 34/59/91 s), Insert/Eject/Insert lại PASS, không leak phiên. **M1 Android: PASS.** Chi tiết: [`M1_ANDROID_FINAL_RETEST.md`](M1_ANDROID_FINAL_RETEST.md). Nội dung bên dưới giữ nguyên làm lịch sử lượt 11:40–14:27.
+
 > **Ngày:** 2026-12-03 (11:40–14:27, +07). **Tác giả:** Android Agent.
 > **Kết luận:** Auth + Sinh viên: **REAL BACKEND INTEGRATED (PASS)**. Card Session: Insert/GET_STATUS ban đầu/Eject **PASS**, đọc lại trạng thái trong cùng phiên **FAIL** (lỗi phía Backend/JCIDE: `CardException` ở APDU GET_STATUS lần 2). **M1 = READY có điều kiện** (xem §9).
 > Tài liệu **không** chứa mật khẩu, PIN, PUK hay `Authorization` header. `requestId` đã che. Không dùng kết quả MockWebServer làm bằng chứng E2E.
@@ -127,7 +129,7 @@ Chỉ đọc: Backend chỉ gửi SELECT + GET_STATUS (`CLA=80 INS=04`). **Khôn
 
 | ID | Mức | Mô tả | Chủ |
 |---|---|---|---|
-| E2E-01 | **Cao** | GET_STATUS lần 2 trong cùng Card Session luôn `CardException` (C3, C6) → nút "Đọc lại trạng thái" không dùng được; phiên bị huỷ. Cần Backend/Applet Agent điều tra (`PcscApduTransport`, kết nối PC/SC giữ lâu, hoặc JCIDE Virtual Reader) | Backend / Applet Agent |
+| E2E-01 | ~~Cao~~ **ĐÃ SỬA** (Backend `ab5b207`, retest PASS 15:57) | GET_STATUS lần 2 trong cùng Card Session luôn `CardException` (C3, C6) → nút "Đọc lại trạng thái" không dùng được; phiên bị huỷ. Cần Backend/Applet Agent điều tra (`PcscApduTransport`, kết nối PC/SC giữ lâu, hoặc JCIDE Virtual Reader) | Backend / Applet Agent |
 | E2E-02 | Trung bình (bảo mật hiển thị) | Ở chế độ Remote, màn Đăng nhập vẫn hiện chú thích "Chế độ Demo" kèm PIN/PUK demo. Vi phạm quy tắc screenshot; không sửa trong lượt này (không viết chức năng mới) | Android (lượt sau) |
 | E2E-03 | Thấp | Màn Đầu đọc ở Remote vẫn có dòng chân "Đầu đọc ảo — Chế độ Demo…" dù đang gọi Backend thật | Android (lượt sau) |
 | E2E-04 | Thấp | Tổng quan thủ thư/Trang chủ sinh viên vẫn hiển thị số liệu mock (có banner "CHẾ ĐỘ MÔ PHỎNG") — đúng thiết kế, không phải lỗi tích hợp | — |
@@ -154,3 +156,15 @@ Sách, Thẻ (metadata, phát hành, PIN/PUK, hồ sơ/ảnh trên thẻ, gia h�
 | Card Session (virtual-readers, POST, DELETE) | **REAL BACKEND INTEGRATED** · GET status đọc lại: **FAIL (E2E-01, Backend/JCIDE)** |
 
 **M1 Android: READY có điều kiện** — luồng Android → REST → Spring Boot → CardGateway → JCIDE chạy thật cho Auth, Sinh viên và mở/đóng Card Session. Điều kiện còn lại: E2E-01 (Backend/Applet) để "Đọc lại trạng thái" hoạt động; E2E-02 nên sửa trước khi chụp ảnh demo. **Không** gắn nhãn E2E PASS toàn phần cho Card Session.
+
+## 10. Cập nhật sau retest (15:54–15:59)
+
+| Hạng mục | Trước (14:22–14:26, Backend `bf094e5`) | Sau (Backend `ab5b207`) |
+|---|---|---|
+| GET status đọc lại trong cùng phiên | FAIL 2/2 (`CARD_COMMUNICATION_FAILED`) | **PASS 3/3** (200, SW 9000; nghỉ 34/59/91 s) |
+| Insert / Eject / Insert lại | PASS | **PASS** (201 / 204 / 201 / 204) |
+| Session leak | Không | Không (5 opened / 5 closed, 404 cho phiên đã đóng) |
+| Card Session tổng | PARTIAL PASS | **PASS** |
+| Kết luận M1 | READY có điều kiện | **M1 Android PASS** |
+
+Vấn đề còn lại trước M2: xem §7 của `M1_ANDROID_FINAL_RETEST.md` (E2E-02, E2E-03 vẫn mở).
