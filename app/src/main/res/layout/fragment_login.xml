@@ -173,7 +173,10 @@
             android:textColor="#8A8A8A"
             android:textSize="12sp" />
 
+        <!-- Chú thích Demo (chứa PIN/PUK mẫu): mặc định ẩn, chỉ hiện ở Chế độ Demo (E2E-02). -->
         <TextView
+            android:id="@+id/login_demo_note"
+            android:visibility="gone"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"

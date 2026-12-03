@@ -135,7 +135,10 @@
                 android:orientation="vertical"
                 android:paddingTop="10dp" />
 
+            <!-- Footer Demo: mặc định ẩn, chỉ hiện ở Chế độ Demo (E2E-03). -->
             <TextView
+                android:id="@+id/reader_demo_note"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"

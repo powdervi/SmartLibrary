@@ -74,6 +74,17 @@ public final class RepositoryProvider {
 
     public static boolean isRemoteCardSession() { return ApiConfig.REMOTE_CARD_SESSION; }
 
+    /**
+     * M2 — VERIFY_PIN/GET_INFO. CHỜ HỢP ĐỒNG: Backend chưa phát hành REST_API_CONTRACT_M2_DRAFT.md nên
+     * chưa có bản Remote; trả null → UI hiển thị "chờ API Backend M2" và không gửi request nào.
+     */
+    @androidx.annotation.Nullable
+    public static CardPinRepository cardPin() { return null; }
+
+    /** M2 — ISSUE_CARD. CHỜ HỢP ĐỒNG (xem {@link #cardPin()}); null → nút phát hành bị khoá ở Remote. */
+    @androidx.annotation.Nullable
+    public static CardIssueRepository cardIssue() { return null; }
+
     private static ReaderRepository demoReaders;
 
     /**

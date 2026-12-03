@@ -66,7 +66,13 @@ public class PatronDetailFragment extends BaseFragment {
         loans.setOrientation(LinearLayout.VERTICAL);
         p.addView(loans);
         if (RepositoryProvider.isRemoteStudents()) {
-            Steps.note(cardBox, "Thẻ thư viện chưa tích hợp Backend ở Phase 1 (cần Java Card Simulator).", Steps.Tone.AMBER);
+            Steps.note(cardBox, "Danh sách thẻ của sinh viên chưa tích hợp Backend. Phát hành thẻ mới cần thẻ trắng trong Đầu đọc (Card Session).", Steps.Tone.AMBER);
+            com.google.android.material.button.MaterialButton issue = (com.google.android.material.button.MaterialButton)
+                    getLayoutInflater().inflate(R.layout.btn_outline, cardBox, false);
+            issue.setText("Phát hành thẻ");
+            issue.setIconResource(R.drawable.ic_card);
+            issue.setOnClickListener(v -> go(R.id.remoteIssueCard, args("id", id)));
+            cardBox.addView(issue);
             Steps.note(loans, "Mượn/trả chưa tích hợp Backend ở Phase 1.", Steps.Tone.AMBER);
         }
         PatronViewModel vm = new ViewModelProvider(this).get(PatronViewModel.class);

@@ -59,6 +59,8 @@ public class LoginFragment extends BaseFragment {
             pick(Role.USER);
             b.loginPassword.setText(DemoCredentials.DEMO_PASSWORD);
         }
+        // E2E-02: chú thích Demo (PIN/PUK mẫu) chỉ ở Chế độ Demo; Remote luôn ẩn.
+        b.loginDemoNote.setVisibility(remote ? View.GONE : View.VISIBLE);
         b.loginButton.setOnClickListener(v -> submit());
         vm.busy().observe(getViewLifecycleOwner(), busy -> {
             b.loginButton.setEnabled(!busy);

@@ -25,6 +25,10 @@ import java.util.List;
 
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
+import com.smartlibrary.app.viewmodel.CardPinGate;
+import com.smartlibrary.app.ui.components.SecureScreen;
+import com.smartlibrary.app.ui.components.PinPadView;
+import com.smartlibrary.app.model.ProtectedProfile;
 import com.smartlibrary.app.R;
 import com.smartlibrary.app.databinding.FragmentReaderBinding;
 import com.smartlibrary.app.databinding.ItemEntityBinding;
@@ -77,6 +81,8 @@ public class ReaderFragment extends BaseFragment {
         TopBar.setup(b.bar, true, "Đầu đọc thẻ ảo", 0, null);
         dev = device();
         TopBar.meta(b.bar, dev.isRemote() ? "CARD SESSION" : "READER-01");
+        // E2E-03: footer "Chế độ Demo" chỉ ở Demo; Remote đang gọi Backend thật.
+        b.readerDemoNote.setVisibility(dev.isRemote() ? View.GONE : View.VISIBLE);
         last = null;
         revealed = 0;
         dev.state().observe(getViewLifecycleOwner(), this::render);
@@ -86,6 +92,7 @@ public class ReaderFragment extends BaseFragment {
         dev.readError().observe(getViewLifecycleOwner(), e -> { String m = e.take(); if (m != null) error(m); });
         if (dev.isRemote()) {
             dev.remoteSession().observe(getViewLifecycleOwner(), l -> rerenderConnected());
+            dev.pinGate().observe(getViewLifecycleOwner(), g -> rerenderConnected());
             dev.readers().observe(getViewLifecycleOwner(), l -> rerenderIdle());
             dev.readersLoading().observe(getViewLifecycleOwner(), l -> rerenderIdle());
             dev.readersError().observe(getViewLifecycleOwner(), l -> rerenderIdle());
@@ -122,6 +129,7 @@ public class ReaderFragment extends BaseFragment {
 
     private void render(State st) {
         boolean animate = last != null;
+        if (st != State.CONNECTED) secure(false); // hồ sơ bảo vệ đã bị xoá khi rời CONNECTED
         if (st != last) moveCard(st, animate);
         last = st;
         SmartCard c = dev.card().getValue();
@@ -548,7 +556,7 @@ public class ReaderFragment extends BaseFragment {
                 CardSession s = remoteSession();
                 if (s == null) return;
                 remoteStatus(p, s);
-                remoteLocked(p, s.status);
+                remoteProtected(p, s.status);
                 arch(p);
                 CardSessionLifecycle l = dev.remoteSession().getValue();
                 boolean refreshing = l != null && l.isRefreshing();
@@ -652,8 +660,83 @@ public class ReaderFragment extends BaseFragment {
 
     private static String shortId(String id) { return id == null ? "—" : id.length() > 8 ? id.substring(0, 8) + "…" : id; }
 
-    /** Trước VERIFY_PIN: không có dữ liệu bảo vệ; Backend chưa có API xác thực PIN nên không có nút. */
-    private void remoteLocked(LinearLayout p, ChipStatus c) {
+    /**
+     * Dữ liệu bảo vệ (M2). Trước VERIFY_PIN thành công chỉ có trạng thái thẻ ở trên; hồ sơ GET_INFO chỉ
+     * hiện khi {@link CardPinGate.Phase#UNLOCKED}. Hiện Backend chưa có API (cổng UNAVAILABLE) → nút khoá.
+     */
+    private void remoteProtected(LinearLayout p, ChipStatus c) {
+        CardPinGate g = dev.pinGate().getValue();
+        CardPinGate.Phase ph = g == null ? CardPinGate.Phase.UNAVAILABLE : g.phase();
+        secure(ph == CardPinGate.Phase.UNLOCKED);
+        switch (ph) {
+            case UNLOCKED: {
+                ProtectedProfile pr = g.profile();
+                if (pr == null) return;
+                LinearLayout card = Steps.infoCard(p, 12);
+                card.setShowDividers(LinearLayout.SHOW_DIVIDER_NONE);
+                source(card, R.drawable.ic_memory, "JAVA CARD · GET_INFO (sau VERIFY_PIN)", R.color.sl_bg_note, R.color.sl_green_text);
+                LinearLayout info = new LinearLayout(requireContext());
+                info.setOrientation(LinearLayout.VERTICAL);
+                info.setDividerDrawable(requireContext().getDrawable(R.drawable.divider));
+                info.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
+                card.addView(info);
+                Rows.mono(info, "MSSV trên thẻ", pr.studentCode);
+                Rows.add(info, "Họ và tên", pr.fullName);
+                Rows.add(info, "Ngày sinh", pr.birthDate == null ? "—" : pr.birthDate);
+                Rows.add(info, "Lớp / Khoa", pr.classDepartment == null ? "—" : pr.classDepartment);
+                Rows.add(info, "Hạn thẻ", pr.expiryDate == null ? "—" : pr.expiryDate);
+                Steps.note(p, "Dữ liệu đọc trực tiếp từ chip. Rút thẻ hoặc đóng phiên sẽ xoá khỏi màn hình.", Steps.Tone.GREEN);
+                return;
+            }
+            case VERIFYING: case LOADING_PROFILE: {
+                lockedBox(p, ph == CardPinGate.Phase.VERIFYING ? "Đang xác thực PIN trên thẻ…" : "PIN đúng · đang đọc hồ sơ trên thẻ…", false);
+                return;
+            }
+            case VERIFIED: {
+                lockedBox(p, "PIN đã xác thực nhưng chưa đọc được hồ sơ." + (g.message() == null ? "" : "\n" + g.message()), false);
+                button(row(p), "Đọc lại hồ sơ", true, 1, v -> dev.reloadProtectedProfile());
+                return;
+            }
+            case BLOCKED: {
+                lockedBox(p, "Dữ liệu bảo vệ chỉ đọc được sau VERIFY_PIN.", true);
+                return;
+            }
+            case LOCKED: {
+                lockedBox(p, "Hồ sơ, sách đang mượn, số dư và nợ trên thẻ chỉ đọc sau VERIFY_PIN.", false);
+                int tries = g.triesLeft() >= 0 ? g.triesLeft() : c.pinTriesLeft;
+                PinPadView pad = Steps.pinPad(p, "Chủ thẻ nhập PIN (4–6 chữ số)", null, 6);
+                pad.setHint("Còn " + tries + "/3 lần thử · sai 3 lần thẻ bị khoá");
+                if (g.message() != null) pad.showError(g.message());
+                MaterialButton ok = button(row(p), "Xác thực PIN", true, 1, null);
+                ok.setEnabled(false);
+                pad.setListener(n -> ok.setEnabled(n >= 4));
+                ok.setOnClickListener(v -> {
+                    char[] pin = pad.value().toCharArray();
+                    pad.clear();
+                    dev.verifyPin(pin); // mảng pin bị xoá bên trong
+                });
+                return;
+            }
+            default: {
+                lockedBox(p, "Hồ sơ, sách đang mượn, số dư và nợ trên thẻ chỉ đọc sau VERIFY_PIN.", false);
+                MaterialButton wait = button(row(p), "Xác thực PIN · chờ API Backend M2", false, 1, null);
+                wait.setEnabled(false);
+            }
+        }
+    }
+
+    private boolean secureHeld;
+
+    /** FLAG_SECURE trong lúc hồ sơ bảo vệ đang hiển thị. */
+    private void secure(boolean on) {
+        if (on == secureHeld) return;
+        secureHeld = on;
+        if (on) SecureScreen.acquire(getActivity());
+        else SecureScreen.release(getActivity());
+    }
+
+    /** Hộp khoá: chưa có dữ liệu bảo vệ. */
+    private void lockedBox(LinearLayout p, String text, boolean blocked) {
         LinearLayout box = new LinearLayout(requireContext());
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -667,11 +750,10 @@ public class ReaderFragment extends BaseFragment {
         ic.setImageResource(R.drawable.ic_lock);
         ic.setImageTintList(ColorStateList.valueOf(Ui.color(requireContext(), R.color.sl_admin)));
         box.addView(ic, new LinearLayout.LayoutParams(Ui.dp(requireContext(), 28), Ui.dp(requireContext(), 28)));
-        TextView t = center(box, "Sách đang mượn, số dư, nợ và hồ sơ trên thẻ chỉ được đọc sau VERIFY_PIN. "
-                + "Backend chưa có API xác thực PIN nên chưa hiển thị dữ liệu bảo vệ.", 12, R.color.sl_text_body, false);
+        TextView t = center(box, text, 12, R.color.sl_text_body, false);
         t.setPadding(0, Ui.dp(requireContext(), 8), 0, 0);
         t.setLineSpacing(0, 1.3f);
-        if (ChipStatus.PIN_BLOCKED.equals(c.appletState) || c.pinTriesLeft <= 0) {
+        if (blocked) {
             center(box, "PIN đã bị khóa · cần mở khóa bằng PUK tại quầy", 12, R.color.sl_red, true)
                     .setPadding(0, Ui.dp(requireContext(), 10), 0, 0);
         }
@@ -686,6 +768,7 @@ public class ReaderFragment extends BaseFragment {
 
     @Override
     public void onDestroyView() {
+        secure(false);
         connecting(false);
         super.onDestroyView();
         b = null;

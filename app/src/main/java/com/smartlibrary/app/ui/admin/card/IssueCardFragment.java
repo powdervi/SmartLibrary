@@ -29,7 +29,9 @@ import com.smartlibrary.app.ui.admin.WizardFragment;
 import com.smartlibrary.app.ui.components.Dialogs;
 import com.smartlibrary.app.ui.components.Entity;
 import com.smartlibrary.app.ui.components.Forms;
+import com.smartlibrary.app.model.OneTimeSecret;
 import com.smartlibrary.app.ui.components.PinPadView;
+import com.smartlibrary.app.ui.components.PukOnce;
 import com.smartlibrary.app.ui.components.Rows;
 import com.smartlibrary.app.ui.components.SmartCardView;
 import com.smartlibrary.app.ui.components.Steps;
@@ -57,7 +59,7 @@ public class IssueCardFragment extends WizardFragment {
     private String device = READERS[0];
     private int years = 2;
     private String pin, pinFirst, puk, photoUri;
-    private boolean pukShown;
+    private PukOnce pukView;
     private PinPadView pad;
     private ImageView photo;
     private ActivityResultLauncher<PickVisualMediaRequest> picker;
@@ -105,11 +107,14 @@ public class IssueCardFragment extends WizardFragment {
             Result<LibraryTransaction> r = e.take();
             if (r == null) return;
             if (r.isOk() || Result.UNKNOWN_RESULT.equals(r.code)) {
-                pin = pinFirst = puk = null; // không giữ PIN/PUK sau khi ghi thẻ
+                // PUK chỉ còn trong OneTimeSecret để hiển thị MỘT lần; không giữ PIN/PUK dạng String.
+                OneTimeSecret once = puk == null ? null : new OneTimeSecret(puk.toCharArray());
+                pin = pinFirst = puk = null;
                 LinearLayout p = wz.show(5);
                 header(null);
                 Steps.success(p, "Phát hành thẻ thành công", null);
                 Steps.caption(p, "Bộ đếm khởi tạo 0000 · Lịch sử 0/30 bản ghi · Số dư 0đ").setGravity(Gravity.CENTER);
+                if (once != null) pukView = PukOnce.show(requireActivity(), p, once, null);
                 cvm.get(r.data.cardId);
                 String cardId = r.data.cardId;
                 wz.closeIcon();
@@ -119,6 +124,14 @@ public class IssueCardFragment extends WizardFragment {
         });
         pvm.list(null, "nocard");
         cvm.list(null, "UNISSUED");
+    }
+
+    @Override
+    public void onDestroyView() {
+        // Rời màn hình trước khi xác nhận đã ghi PUK → xoá PUK, tắt FLAG_SECURE.
+        if (pukView != null) { pukView.dispose(); pukView = null; }
+        pin = pinFirst = puk = null;
+        super.onDestroyView();
     }
 
     private static String genPuk() {
@@ -191,9 +204,8 @@ public class IssueCardFragment extends WizardFragment {
                 ItemEntityBinding pk = Steps.entity(p);
                 ((LinearLayout.LayoutParams) pk.getRoot().getLayoutParams()).topMargin = Ui.dp(requireContext(), 14);
                 Entity.icon(pk, R.drawable.ic_key, R.color.sl_admin, R.color.sl_admin_soft);
-                Entity.text(pk, "PUK · " + (pukShown ? puk : "••••••••"), "8 chữ số tự sinh, in phiếu niêm phong giao cho sinh viên · chạm để " + (pukShown ? "ẩn" : "hiện"), false);
+                Entity.text(pk, "PUK · tạo khi phát hành", "8 chữ số, chỉ hiển thị MỘT lần ở bước Hoàn tất để ghi phiếu niêm phong", false);
                 pk.entSub.setMaxLines(2);
-                pk.getRoot().setOnClickListener(v -> { pukShown = !pukShown; step(2); });
                 if (pin != null) Steps.note(p, "PIN đã khớp. Mã PIN chỉ được gửi tới Backend khi ghi thẻ và không lưu trên thiết bị.", Steps.Tone.GREEN);
                 wz.primary(pin != null ? "Tiếp tục" : "Xác nhận PIN", pin != null, v -> {
                     if (pin != null) { step(3); return; }
@@ -241,7 +253,7 @@ public class IssueCardFragment extends WizardFragment {
                 Rows.add(rows, "Đầu đọc", device);
                 Rows.add(rows, "Hạn sử dụng", Fmt.date(expiry()));
                 Rows.add(rows, "PIN", "Đã thiết lập (ẩn)");
-                Rows.add(rows, "PUK", "•••••••• (in phiếu niêm phong)");
+                Rows.add(rows, "PUK", "Hiển thị một lần sau phát hành");
                 Rows.add(rows, "Ảnh thẻ", photoUri == null ? "Không có" : "Đã chọn");
                 Steps.note(p, "Giữ thẻ trắng trong đầu đọc trong suốt quá trình ghi dữ liệu.", Steps.Tone.AMBER);
                 wz.primary("Phát hành thẻ", true, v -> Dialogs.confirm(requireContext(), R.drawable.ic_card, false,

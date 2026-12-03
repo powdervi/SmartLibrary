@@ -90,6 +90,10 @@
     <fragment android:id="@+id/issueCard" android:name="com.smartlibrary.app.ui.admin.card.IssueCardFragment" android:label="Phát hành thẻ">
         <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
     </fragment>
+    <!-- M2 (chờ hợp đồng): phát hành thẻ qua Backend thật từ Hồ sơ bạn đọc. -->
+    <fragment android:id="@+id/remoteIssueCard" android:name="com.smartlibrary.app.ui.admin.card.RemoteIssueCardFragment" android:label="Phát hành thẻ">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
     <fragment android:id="@+id/changePin" android:name="com.smartlibrary.app.ui.admin.card.ChangePinFragment" android:label="Đổi PIN">
         <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
     </fragment>

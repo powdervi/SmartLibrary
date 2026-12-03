@@ -7,6 +7,8 @@ import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
 import com.smartlibrary.app.model.CardProtectedData;
+import com.smartlibrary.app.model.CardSession;
+import com.smartlibrary.app.model.Result;
 import com.smartlibrary.app.model.VirtualReader;
 import com.smartlibrary.app.model.SmartCard;
 import com.smartlibrary.app.repository.RepositoryProvider;
@@ -45,6 +47,9 @@ public class ReaderDeviceViewModel extends BaseViewModel {
     private final MutableLiveData<Boolean> readersLoading = new MutableLiveData<>(false);
     private final MutableLiveData<String> readersError = new MutableLiveData<>();
     private String selectedReader;
+    // ---- M2 (chờ hợp đồng): VERIFY_PIN → GET_INFO ----
+    private final CardPinGate pinGate;
+    private final MutableLiveData<CardPinGate> pinGateLive = new MutableLiveData<>();
 
     public ReaderDeviceViewModel() {
         if (remote) {
@@ -54,12 +59,36 @@ public class ReaderDeviceViewModel extends BaseViewModel {
 
                 @Override public void onNotice(String message) { readError.setValue(new Event<>(message)); }
             });
+            pinGate = new CardPinGate(RepositoryProvider.cardPin());
+            pinGate.setListener(new CardPinGate.Listener() {
+                @Override public void onChanged() { pinGateLive.setValue(pinGate); }
+
+                @Override public void onSessionInvalid(Result<?> r) {
+                    // Phiên không còn dùng được (404/5xx): bỏ phiên cục bộ, báo người dùng cắm lại.
+                    life.dropLocal();
+                    readError.setValue(new Event<>(r.message == null ? "Phiên làm việc với thẻ đã kết thúc. Cắm lại thẻ." : r.message));
+                    syncRemote();
+                }
+            });
+            pinGateLive.setValue(pinGate);
         } else {
             life = null;
+            pinGate = null;
         }
     }
 
     public boolean isRemote() { return remote; }
+
+    /** Cổng dữ liệu bảo vệ (Remote). Hồ sơ chỉ có sau VERIFY_PIN; không phát giá trị ở Chế độ Demo. */
+    public LiveData<CardPinGate> pinGate() { return pinGateLive; }
+
+    /** VERIFY_PIN qua Backend (chờ hợp đồng M2). Mảng pin bị xoá sau khi gọi. */
+    public boolean verifyPin(char[] pin) {
+        if (!remote) { java.util.Arrays.fill(pin, '\0'); return false; }
+        return pinGate.verify(pin);
+    }
+
+    public boolean reloadProtectedProfile() { return remote && pinGate.loadProfile(); }
 
     public LiveData<CardSessionLifecycle> remoteSession() { return remoteSession; }
 
@@ -130,6 +159,10 @@ public class ReaderDeviceViewModel extends BaseViewModel {
             default: st = State.EMPTY;
         }
         error.setValue(life.errorMessage());
+        // Trạng thái xác thực PIN chỉ sống trong đúng phiên đang CONNECTED; mọi trường hợp khác xoá hồ sơ.
+        CardSession cs = life.session();
+        if (st == State.CONNECTED && cs != null) pinGate.bind(cs.sessionId, cs.status);
+        else pinGate.bind(null, null);
         remoteSession.setValue(life);
         if (state.getValue() != st) state.setValue(st);
     }
