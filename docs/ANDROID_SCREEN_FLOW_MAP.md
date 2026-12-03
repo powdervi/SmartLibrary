@@ -41,6 +41,7 @@
 | cards | `ui/admin/card/CardListFragment` | fragment_list | ADMIN | `filter`? | cardDetail | `GET /cards` | MOCK |
 | cardDetail | `ui/admin/card/CardDetailFragment` | fragment_scroll | ADMIN | `id` | cardEdit, changePin, puk, renew, borrow, returnBook, finance, patronDetail, txDetail, recon, issueCard | `GET /cards/{id}`, `/revoke`, `profile` | MOCK |
 | cardEdit | `ui/admin/card/CardEditFragment` | fragment_scroll | ADMIN | `id`, `mode`(profile/photo) | back | `PATCH .../profile`, `PUT .../photo` | MOCK / PARTIAL |
+| remoteIssueCard | `ui/admin/card/RemoteIssueCardFragment` | fragment_wizard | ADMIN | `id` (student) | reader (Mở Đầu đọc), recon (khi UNKNOWN) | `GET /students/{id}` (thật); `POST /cards/issue` **chờ hợp đồng M2** | **UI READY — BLOCKED (chờ hợp đồng)** |
 | issueCard | `ui/admin/card/IssueCardFragment` | fragment_wizard | ADMIN | `reader`?, `card`? | (biên lai) | `/cards/issue` | MOCK |
 | changePin | `ui/admin/card/ChangePinFragment` | fragment_wizard | ADMIN | `id` | (hoàn tất) / puk (qua `WizardFragment.blocked`) | `.../change-pin` | MOCK |
 | puk | `ui/admin/card/PukFragment` | fragment_wizard | ADMIN | `id` | (hoàn tất) | `.../unblock` | MOCK |
@@ -273,6 +274,12 @@ CURRENT khác TARGET: mở khóa tách bước verify PUK (Applet không có l�
 
 - Không thêm/xóa destination. `reader` ở Remote không còn lối sang issueCard/borrow/returnBook/finance/cardDetail/puk/recon (các luồng mock không ghép với thẻ thật).
 - `reader` thêm vào danh sách màn ẩn banner mô phỏng khi `smartlib.remoteCardSession=true`.
+
+## 7d. Thay đổi điều hướng M2A (03/12/2026)
+
+- Thêm destination `remoteIssueCard` (arg `id`): `patronDetail` (Remote) → nút "Phát hành thẻ" → wizard 5 bước Sinh viên → Đầu đọc & thẻ trắng (dùng Card Session M1; lối "Mở Đầu đọc" → `reader`) → PIN ban đầu → Xác nhận (khoá, chờ API M2) → Kết quả (PUK một lần; UNKNOWN → `reader`/`recon`).
+- `reader` Remote: khối dữ liệu bảo vệ VERIFY_PIN → GET_INFO trong cùng màn (không thêm destination); hiện khoá "chờ API Backend M2".
+- Login/Reader: chú thích Chế độ Demo chỉ hiện khi Demo (E2E-02/03).
 
 ## 8. Flow còn thiếu / chưa hoàn chỉnh
 

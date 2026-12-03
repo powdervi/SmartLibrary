@@ -154,6 +154,8 @@
 
 | ID | Chủ đề | Android hiện tại | Master Spec / prompt | Đề xuất hướng xử lý |
 |---|---|---|---|---|
+| CC-M2-01 | Hợp đồng M2 (ISSUE_CARD, VERIFY_PIN, GET_INFO) | Chỉ interface `CardIssueRepository`/`CardPinRepository`, **không** DTO/Retrofit (M2A, 03/12) | Spec §5.3/§6.4/§6.5 là ĐỀ XUẤT; Backend chưa có `REST_API_CONTRACT_M2_DRAFT.md` | **OPEN** — chờ Backend. Câu hỏi: `M2_ANDROID_PREPARATION_RESULT.md` §5.1 |
+| CC-M2-02 | Nguồn PUK khi phát hành | Demo: Android sinh PUK, hiện một lần ở bước Hoàn tất. Remote: `IssuedCard.puk` nullable (nhận nếu Backend trả) | Spec §9.3: "Admin nhập PIN/PUK ban đầu" ↔ yêu cầu M2A: "hiển thị PUK một lần" | **OPEN** — Project Lead/Backend chốt; PUK không bao giờ log/lưu |
 | CC-01 | Base path | `api/...` | `/api/v1/...` | ✅ **Đã xử lý (Phase 1)** cho Auth/Student; Book/Card/Loan/Wallet vẫn path cũ cho tới khi Backend có |
 | CC-02 | Login | `POST api/auth/login` + body | `GET /auth/me` + Basic | ✅ **Đã xử lý (Phase 1)** — xóa `login`/`LoginRequest` |
 | CC-03 | Role | client chọn; enum `USER` | server trả; enum `STUDENT` | ✅ **Đã xử lý (Phase 1)** — `Role.fromBackend`; chọn vai trò chỉ còn ở Chế độ Demo |
