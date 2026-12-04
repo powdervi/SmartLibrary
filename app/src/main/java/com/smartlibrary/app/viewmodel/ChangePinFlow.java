@@ -112,7 +112,7 @@ public final class ChangePinFlow {
             triesLeft = c.pinTriesLeft;
             if (ChipStatus.PIN_BLOCKED.equals(c.appletState) || c.pinTriesLeft <= 0) {
                 state = State.BLOCKED;
-                message = "PIN đã bị khoá. Cần mở khoá bằng PUK (chưa hỗ trợ trong bản này).";
+                message = "PIN đã bị khoá. Cần mở khoá bằng PUK (Đầu đọc → Mở khoá PIN bằng PUK).";
             } else {
                 unavailable("Thẻ không ở trạng thái ACTIVE (" + c.appletState + "). Chỉ đổi PIN cho thẻ đã phát hành.");
             }
@@ -254,7 +254,7 @@ public final class ChangePinFlow {
             return;
         }
         if (ChipStatus.PIN_BLOCKED.equals(c.appletState) || c.pinTriesLeft <= 0) {
-            lose(State.BLOCKED, "PIN đã bị khoá. Cần mở khoá bằng PUK (chưa hỗ trợ trong bản này).");
+            lose(State.BLOCKED, "PIN đã bị khoá. Cần mở khoá bằng PUK (Đầu đọc → Mở khoá PIN bằng PUK).");
             return;
         }
         if (!ChipStatus.ACTIVE.equals(c.appletState)) {
@@ -300,7 +300,7 @@ public final class ChangePinFlow {
                 return;
             case "CARD_PIN_BLOCKED":
                 triesLeft = 0;
-                finish(State.BLOCKED, "PIN đã bị khoá. Cần mở khoá bằng PUK (chưa hỗ trợ trong bản này). Không tự mở khoá.");
+                finish(State.BLOCKED, "PIN đã bị khoá. Cần mở khoá bằng PUK (Đầu đọc → Mở khoá PIN bằng PUK). Không tự mở khoá.");
                 return;
             case "CARD_NOT_REGISTERED": case "CARD_NOT_ACTIVE": case "CARD_NOT_ISSUED": case "CARD_DESTROYED":
                 finish(State.CARD_INVALID, r.message);

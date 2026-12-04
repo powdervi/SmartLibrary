@@ -29,6 +29,10 @@ public final class ApiConfig {
     public static final boolean REMOTE_USERS = REMOTE_STUDENTS && BuildConfig.REMOTE_USERS;
     /** M3-PIN-B1: POST /card-sessions/{id}/change-pin (Backend 993c3bf). Cần VERIFY_PIN Remote (cùng Card Session). */
     public static final boolean REMOTE_CARD_PIN_CHANGE = REMOTE_CARD_PIN && BuildConfig.REMOTE_CARD_PIN_CHANGE;
+    /** M3 FINAL: UNBLOCK (PUK), SET_INFO, SET_PHOTO/GET_PHOTO qua REST — mỗi chức năng một cờ, đều cần VERIFY_PIN Remote. */
+    public static final boolean REMOTE_CARD_UNBLOCK = REMOTE_CARD_PIN && BuildConfig.REMOTE_CARD_UNBLOCK;
+    public static final boolean REMOTE_CARD_PROFILE = REMOTE_CARD_PIN && BuildConfig.REMOTE_CARD_PROFILE;
+    public static final boolean REMOTE_CARD_PHOTO = REMOTE_CARD_PIN && BuildConfig.REMOTE_CARD_PHOTO;
 
     /** Địa chỉ Backend (debug mặc định http://10.0.2.2:8080/ = máy host của emulator). */
     public static final String BASE_URL = BuildConfig.API_BASE_URL;

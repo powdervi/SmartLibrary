@@ -29,6 +29,11 @@ public class PukFragment extends WizardFragment {
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle s) {
+        if (com.smartlibrary.app.repository.RepositoryProvider.isRemoteCardSession()) {
+            // Remote: UNBLOCK là lệnh trên Card Session thật (REST M3) — KHÔNG dùng MockCardRepository / VERIFY_PUK giả lập.
+            replace(R.id.remoteUnblock, null);
+            return;
+        }
         vm = new ViewModelProvider(this).get(CardViewModel.class);
         wz = new Wizard(b, "Mở khóa PIN bằng PUK", new String[]{"Nhập PUK", "PIN mới", "Xác nhận PIN mới"}, v -> back());
         busyOverlay(vm, "Đang ghi PIN mới lên thẻ…", "Không rút thẻ khỏi đầu đọc");

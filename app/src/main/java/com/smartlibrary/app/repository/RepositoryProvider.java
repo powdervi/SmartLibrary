@@ -101,6 +101,28 @@ public final class RepositoryProvider {
         return r instanceof CardPinChangeRepository ? (CardPinChangeRepository) r : null;
     }
 
+    private static CardDataRepository cardData;
+
+    private static synchronized CardDataRepository cardData() {
+        if (cardData == null) {
+            cardData = new com.smartlibrary.app.repository.remote.RemoteCardDataRepository(ApiClient.service(),
+                    new RemoteCalls(RepositoryProvider::onSessionRejected));
+        }
+        return cardData;
+    }
+
+    /** M3 FINAL — UNBLOCK bằng PUK (cờ {@code smartlib.remoteCardUnblock}). null → Remote không có mở khoá (KHÔNG rơi về mock). */
+    @androidx.annotation.Nullable
+    public static synchronized CardDataRepository cardUnblock() { return ApiConfig.REMOTE_CARD_UNBLOCK ? cardData() : null; }
+
+    /** M3 FINAL — SET_INFO (cờ {@code smartlib.remoteCardProfile}). */
+    @androidx.annotation.Nullable
+    public static synchronized CardDataRepository cardProfileWrite() { return ApiConfig.REMOTE_CARD_PROFILE ? cardData() : null; }
+
+    /** M3 FINAL — SET_PHOTO/GET_PHOTO (cờ {@code smartlib.remoteCardPhoto}). */
+    @androidx.annotation.Nullable
+    public static synchronized CardDataRepository cardPhoto() { return ApiConfig.REMOTE_CARD_PHOTO ? cardData() : null; }
+
     private static CardIssueRepository cardIssue;
 
     /**

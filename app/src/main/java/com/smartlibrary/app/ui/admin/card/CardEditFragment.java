@@ -91,6 +91,11 @@ public class CardEditFragment extends BaseFragment {
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle s) {
+        if (com.smartlibrary.app.repository.RepositoryProvider.isRemoteCardSession()) {
+            // Remote: SET_INFO / SET_PHOTO / GET_PHOTO trên Card Session thật (REST M3) — KHÔNG dùng MockCardRepository.
+            replace(photoMode() ? R.id.remoteCardPhoto : R.id.remoteCardProfile, null);
+            return;
+        }
         String id = arg("id");
         TopBar.setup(b.bar, true, photoMode() ? "Cập nhật ảnh thẻ" : "Hồ sơ trên thẻ", R.drawable.ic_close, v -> back());
         vm = new ViewModelProvider(this).get(CardViewModel.class);

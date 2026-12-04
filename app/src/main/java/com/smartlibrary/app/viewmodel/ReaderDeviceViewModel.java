@@ -114,6 +114,75 @@ public class ReaderDeviceViewModel extends BaseViewModel {
         return f;
     }
 
+    // ---------- M3 FINAL: UNBLOCK / SET_INFO / SET_PHOTO / GET_PHOTO ----------
+
+    private CardWriteFlow.PinSession pinSession() { return sid -> pinGate != null && pinGate.isVerifiedFor(sid); }
+
+    /** Bọc listener: Backend đóng phiên → bỏ phiên cục bộ (DELETE best-effort), như VERIFY_PIN/CHANGE_PIN. */
+    private CardWriteFlow.Listener wrap(CardWriteFlow f, CardWriteFlow.Listener ui, @androidx.annotation.Nullable Runnable onSuccess) {
+        return new CardWriteFlow.Listener() {
+            private boolean done;
+
+            @Override public void onChanged() {
+                if (!done && onSuccess != null && f.state() == CardWriteFlow.State.SUCCEEDED) {
+                    done = true;
+                    onSuccess.run();
+                }
+                ui.onChanged();
+            }
+
+            @Override public void onSessionInvalid(Result<?> r) {
+                life.abandon(r);
+                ui.onSessionInvalid(r);
+            }
+        };
+    }
+
+    /** Mở khoá bằng PUK; thành công → cổng PIN về LOCKED + đọc lại GET_STATUS (lệnh đọc) để cập nhật trạng thái thẻ. */
+    @androidx.annotation.Nullable
+    public UnblockFlow newUnblockFlow(CardWriteFlow.Listener ui) {
+        if (!remote) return null;
+        UnblockFlow f = new UnblockFlow(life, RepositoryProvider.cardUnblock());
+        f.setListener(wrap(f, ui, () -> {
+            if (f.target() == null) return;
+            pinGate.afterUnblock(f.target().sessionId, f.result() == null ? -1 : f.result().pinTriesLeft);
+            life.refresh();
+        }));
+        return f;
+    }
+
+    /** Sửa hồ sơ trên chip; thành công → đọc lại GET_INFO. */
+    @androidx.annotation.Nullable
+    public ProfileWriteFlow newProfileWriteFlow(CardWriteFlow.Listener ui) {
+        if (!remote) return null;
+        ProfileWriteFlow f = new ProfileWriteFlow(life, RepositoryProvider.cardProfileWrite(), pinSession(), pinGate.profile());
+        f.setListener(wrap(f, ui, () -> { if (f.target() != null) pinGate.rereadAfterWrite(f.target().sessionId); }));
+        return f;
+    }
+
+    @androidx.annotation.Nullable
+    public PhotoWriteFlow newPhotoWriteFlow(CardWriteFlow.Listener ui) {
+        if (!remote) return null;
+        PhotoWriteFlow f = new PhotoWriteFlow(life, RepositoryProvider.cardPhoto(), pinSession());
+        f.setListener(wrap(f, ui, null));
+        return f;
+    }
+
+    @androidx.annotation.Nullable
+    public PhotoReadFlow newPhotoReadFlow(CardWriteFlow.Listener ui) {
+        if (!remote) return null;
+        PhotoReadFlow f = new PhotoReadFlow(life, RepositoryProvider.cardPhoto(), pinSession());
+        f.setListener(new CardWriteFlow.Listener() {
+            @Override public void onChanged() { ui.onChanged(); }
+
+            @Override public void onSessionInvalid(Result<?> r) {
+                life.abandon(r);
+                ui.onSessionInvalid(r);
+            }
+        });
+        return f;
+    }
+
     public LiveData<CardSessionLifecycle> remoteSession() { return remoteSession; }
 
     /** Vòng đời phiên (Remote) cho các cổng kiểm tra như {@link IssueSessionGate}; null ở Chế độ Demo. */

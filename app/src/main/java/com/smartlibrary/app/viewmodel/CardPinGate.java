@@ -189,6 +189,35 @@ public final class CardPinGate {
         return true;
     }
 
+    /** Phiên {@code sid} đã VERIFY_PIN (VERIFIED/UNLOCKED, hoặc đang đọc hồ sơ sau khi xác thực). */
+    public boolean isVerifiedFor(@Nullable String sid) {
+        return repo != null && sid != null && sid.equals(sessionId)
+                && (phase == Phase.VERIFIED || phase == Phase.UNLOCKED || phase == Phase.LOADING_PROFILE);
+    }
+
+    /**
+     * M3 UNBLOCK thành công: Applet kết thúc phiên PIN → xoá hồ sơ, về LOCKED (phải VERIFY_PIN bằng PIN mới). Không gửi
+     * request. Lượt PIN đặt lại theo phản hồi.
+     */
+    public boolean afterUnblock(@Nullable String sid, int pinTriesLeft) {
+        if (repo == null || sid == null || !sid.equals(sessionId)) return false;
+        generation++;
+        profile = null;
+        triesLeft = pinTriesLeft >= 0 ? pinTriesLeft : 3;
+        message = "Đã mở khoá bằng PUK. Xác thực bằng PIN MỚI để đọc dữ liệu trên thẻ.";
+        phase = Phase.LOCKED;
+        listener.onChanged();
+        return true;
+    }
+
+    /** M3 SET_INFO thành công: đọc lại GET_INFO (một lệnh đọc) để hiển thị đúng dữ liệu trên chip. */
+    public boolean rereadAfterWrite(@Nullable String sid) {
+        if (repo == null || sid == null || !sid.equals(sessionId) || isBusy()) return false;
+        if (phase != Phase.UNLOCKED && phase != Phase.VERIFIED) return false;
+        phase = Phase.VERIFIED;
+        return loadProfile();
+    }
+
     /** Đọc GET_INFO (tự gọi sau VERIFY_PIN; gọi lại khi lần đọc trước lỗi mạng). */
     public boolean loadProfile() {
         if (repo == null || sessionId == null || phase != Phase.VERIFIED) return false;

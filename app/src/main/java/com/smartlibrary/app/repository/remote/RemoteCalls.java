@@ -69,6 +69,45 @@ public final class RemoteCalls {
         });
     }
 
+    /** Phản hồi nhị phân (vd GET_PHOTO {@code image/jpeg}) hoặc JSON envelope; lỗi vẫn đọc envelope {@code error}. */
+    public interface BytesMapper<R> { R map(@Nullable String contentType, byte[] body); }
+
+    public <R> void enqueueBytes(Call<ResponseBody> call, BytesMapper<R> mapper, RepoCallback<R> cb) {
+        call.enqueue(new Callback<ResponseBody>() {
+            @Override
+            public void onResponse(Call<ResponseBody> c, Response<ResponseBody> response) {
+                cb.onResult(toBytesResult(response, mapper));
+            }
+
+            @Override
+            public void onFailure(Call<ResponseBody> c, Throwable t) {
+                cb.onResult(networkFailure(t));
+            }
+        });
+    }
+
+    <R> Result<R> toBytesResult(Response<ResponseBody> response, BytesMapper<R> mapper) {
+        if (!response.isSuccessful()) {
+            Result<R> fail = parseError(response.code(), response.errorBody());
+            if (response.code() == 401 && onSessionRejected != null) onSessionRejected.run();
+            return fail;
+        }
+        ResponseBody body = response.body();
+        if (body == null) return Result.fail(Result.BAD_RESPONSE, "Máy chủ trả dữ liệu không đúng định dạng.");
+        try {
+            String type = body.contentType() == null ? null : body.contentType().toString();
+            R out = mapper.map(type, body.bytes());
+            if (out == null) return Result.fail(Result.BAD_RESPONSE, "Máy chủ trả dữ liệu không đúng định dạng.");
+            return Result.ok(out);
+        } catch (IOException e) {
+            return Result.fail(Result.NETWORK, "Mất kết nối khi đang nhận dữ liệu. Thử đọc lại.");
+        } catch (RuntimeException e) {
+            return Result.fail(Result.BAD_RESPONSE, "Máy chủ trả dữ liệu không đúng định dạng.");
+        } finally {
+            body.close();
+        }
+    }
+
     Result<Void> toNoContentResult(Response<Void> response, boolean sessionCall) {
         if (response.isSuccessful()) return Result.ok(null);
         Result<Void> fail = parseError(response.code(), response.errorBody());
@@ -192,6 +231,15 @@ public final class RemoteCalls {
             case "CARD_NOT_REGISTERED": return "Thẻ trong đầu đọc chưa có trong hồ sơ thư viện (MySQL). Không đổi PIN được.";
             case "CARD_NOT_ACTIVE": return "Thẻ không ở trạng thái đã phát hành và đang hoạt động trong hồ sơ thư viện. Không đổi PIN được.";
             case "CARD_PIN_CHANGE_UNKNOWN": return "Chưa thể xác định PIN đã đổi hay chưa (mất phản hồi từ thẻ). Phiên đã đóng. Không thử lại PIN cũ hoặc mới — báo thủ thư phụ trách.";
+            // M3 FINAL — mã ĐỀ XUẤT (Backend chưa công bố REST_API_CONTRACT_M3.md); mã lạ vẫn rơi về nhóm HTTP status.
+            case "CARD_PUK_INCORRECT": return "PUK không đúng. PIN không đổi.";
+            case "CARD_UNBLOCK_UNKNOWN": return "Chưa thể xác định thẻ đã được mở khoá hay chưa (mất phản hồi từ thẻ). Phiên đã đóng. Không thử lại PUK — báo thủ thư phụ trách.";
+            case "CARD_PROFILE_UPDATE_UNKNOWN": return "Chưa thể xác định hồ sơ trên chip đã được ghi hay chưa. Phiên đã đóng. Không gửi lại — cắm lại thẻ, xác thực PIN và đọc hồ sơ để đối chiếu.";
+            case "CARD_PHOTO_WRITE_UNKNOWN": return "Chưa thể xác định ảnh trên chip đã ghi xong hay chưa. Phiên đã đóng. Cắm lại thẻ, xác thực PIN và đọc ảnh để kiểm tra.";
+            case "CARD_PHOTO_INCOMPLETE": return "Ghi ảnh bị gián đoạn giữa chừng — ảnh trên chip chưa hoàn chỉnh. Cần ghi lại từ đầu.";
+            case "CARD_PHOTO_TOO_LARGE": return "Ảnh vượt 3.072 byte cho phép trên chip.";
+            case "CARD_PHOTO_INVALID": return "Ảnh không phải JPEG hợp lệ.";
+            case "CARD_PHOTO_NOT_FOUND": return "Chip chưa có ảnh.";
             // M2 v1.0 APPROVED §0.2 / §1.4 — ISSUE_CARD + reconcile
             case "STUDENT_ALREADY_HAS_CARD": return "Sinh viên đã có thẻ hiện hành (đang phát hành, đã phát hành hoặc chưa xác định). Không phát hành thêm.";
             case "CARD_NOT_BLANK": return "Thẻ trong đầu đọc không phải thẻ trắng (BLANK). Dùng thẻ trắng khác.";

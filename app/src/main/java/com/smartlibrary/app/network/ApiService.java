@@ -158,4 +158,17 @@ public interface ApiService {
 
     @POST("api/wallet/pay-fine")
     Call<ApiEnvelope<LibraryTransaction>> payFine(@Body MoneyRequest body);
+
+    // ---- M3 FINAL: UNBLOCK / SET_INFO / SET_PHOTO / GET_PHOTO (endpoint theo Master Spec §5.3; DTO đề xuất) ----
+    @POST("api/v1/card-sessions/{sessionId}/unblock")
+    Call<ApiEnvelope<com.smartlibrary.app.network.dto.CardWriteResponse>> unblockCard(@Path("sessionId") String sessionId, @Body okhttp3.RequestBody body);
+
+    @retrofit2.http.PATCH("api/v1/card-sessions/{sessionId}/profile")
+    Call<ApiEnvelope<com.smartlibrary.app.network.dto.CardWriteResponse>> updateCardProfile(@Path("sessionId") String sessionId, @Body okhttp3.RequestBody body);
+
+    @retrofit2.http.PUT("api/v1/card-sessions/{sessionId}/photo")
+    Call<ApiEnvelope<com.smartlibrary.app.network.dto.CardWriteResponse>> writeCardPhoto(@Path("sessionId") String sessionId, @Body okhttp3.RequestBody body);
+
+    @GET("api/v1/card-sessions/{sessionId}/photo")
+    Call<okhttp3.ResponseBody> readCardPhoto(@Path("sessionId") String sessionId);
 }

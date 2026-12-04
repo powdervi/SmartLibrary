@@ -94,6 +94,15 @@
     <fragment android:id="@+id/remoteIssueCard" android:name="com.smartlibrary.app.ui.admin.card.RemoteIssueCardFragment" android:label="Phát hành thẻ">
         <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
     </fragment>
+    <fragment android:id="@+id/remoteUnblock" android:name="com.smartlibrary.app.ui.admin.card.RemoteUnblockFragment" android:label="Mở khoá PIN bằng PUK">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/remoteCardProfile" android:name="com.smartlibrary.app.ui.admin.card.RemoteCardProfileFragment" android:label="Sửa hồ sơ trên chip">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
+    <fragment android:id="@+id/remoteCardPhoto" android:name="com.smartlibrary.app.ui.admin.card.RemoteCardPhotoFragment" android:label="Ảnh trên chip">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
     <fragment android:id="@+id/remoteChangePin" android:name="com.smartlibrary.app.ui.admin.card.RemoteChangePinFragment" android:label="Đổi PIN thẻ">
         <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
     </fragment>

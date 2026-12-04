@@ -561,6 +561,7 @@ public class ReaderFragment extends BaseFragment {
                 CardSessionLifecycle l = dev.remoteSession().getValue();
                 boolean refreshing = l != null && l.isRefreshing();
                 changePinButton(p, s.status, refreshing);
+                unblockButton(p, s.status, refreshing);
                 LinearLayout r = row(p);
                 button(r, "Rút thẻ · đóng phiên", false, 1, v -> dev.eject());
                 MaterialButton again = button(r, refreshing ? "Đang đọc…" : "Đọc lại trạng thái", true, 1, v -> dev.refreshStatus());
@@ -598,6 +599,29 @@ public class ReaderFragment extends BaseFragment {
         btn.setIconResource(R.drawable.ic_key);
         btn.setEnabled(why == null && !refreshing && !gateBusy);
         if (why != null) Steps.caption(p, why);
+    }
+
+    /** M3: Mở khoá / đặt lại PIN bằng PUK (REST unblock) — thẻ ACTIVE hoặc PIN_BLOCKED, còn lượt PUK, có CardID. */
+    private void unblockButton(LinearLayout p, ChipStatus c, boolean refreshing) {
+        if (com.smartlibrary.app.repository.RepositoryProvider.cardUnblock() == null || c == null || c.cardId == null) return;
+        boolean blocked = ChipStatus.PIN_BLOCKED.equals(c.appletState) || c.pinTriesLeft <= 0;
+        if (!blocked && !ChipStatus.ACTIVE.equals(c.appletState)) return;
+        CardPinGate g = dev.pinGate().getValue();
+        MaterialButton btn = button(row(p), blocked ? "Mở khoá PIN bằng PUK" : "Quên PIN · đặt lại bằng PUK", blocked, 1,
+                v -> go(R.id.remoteUnblock));
+        btn.setIconResource(R.drawable.ic_lock_open);
+        btn.setEnabled(c.pukTriesLeft != 0 && !refreshing && !(g != null && g.isBusy()));
+        if (c.pukTriesLeft == 0) Steps.caption(p, "Đã hết lượt thử PUK.");
+    }
+
+    /** M3: sửa hồ sơ chip (SET_INFO) và ảnh chip (GET/SET_PHOTO) — chỉ sau VERIFY_PIN. */
+    private void chipDataButtons(LinearLayout p) {
+        boolean prof = com.smartlibrary.app.repository.RepositoryProvider.cardProfileWrite() != null;
+        boolean photo = com.smartlibrary.app.repository.RepositoryProvider.cardPhoto() != null;
+        if (!prof && !photo) return;
+        LinearLayout r = row(p);
+        if (prof) button(r, "Sửa hồ sơ trên chip", false, 1, v -> go(R.id.remoteCardProfile)).setIconResource(R.drawable.ic_edit);
+        if (photo) button(r, "Ảnh trên chip", false, 1, v -> go(R.id.remoteCardPhoto)).setIconResource(R.drawable.ic_camera);
     }
 
     /** Danh sách Virtual Reader do Backend báo; chỉ đầu đọc {@code configured} mở được phiên. */
@@ -707,6 +731,7 @@ public class ReaderFragment extends BaseFragment {
                 Rows.add(info, "Hạn thẻ", pr.expiryDate == null ? "—" : Fmt.isoDate(pr.expiryDate));
                 if (pr.readAt != null) Rows.add(info, "Đọc lúc", Fmt.isoInstant(pr.readAt));
                 Steps.note(p, "Dữ liệu đọc trực tiếp từ chip. Rút thẻ hoặc đóng phiên sẽ xoá khỏi màn hình.", Steps.Tone.GREEN);
+                chipDataButtons(p);
                 return;
             }
             case VERIFYING: case LOADING_PROFILE: {
@@ -716,6 +741,7 @@ public class ReaderFragment extends BaseFragment {
             case VERIFIED: {
                 lockedBox(p, "PIN đã xác thực nhưng chưa đọc được hồ sơ." + (g.message() == null ? "" : "\n" + g.message()), false);
                 button(row(p), "Đọc lại hồ sơ", true, 1, v -> dev.reloadProtectedProfile());
+                chipDataButtons(p);
                 return;
             }
             case BLOCKED: {

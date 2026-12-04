@@ -6,6 +6,9 @@
 //   smartlib.remoteCardIssue=true|false    ISSUE_CARD + reconcile qua REST (M2 v1.0 APPROVED; cần remoteCardSession=true)
 //   smartlib.remoteUsers=true|false        Cấp tài khoản STUDENT qua POST /api/v1/users (cần remoteStudents=true)
 //   smartlib.remoteCardPinChange=true|false  CHANGE_PIN qua REST (M3-PIN-B1; cần remoteCardPin=true)
+//   smartlib.remoteCardUnblock=true|false   UNBLOCK bằng PUK qua REST (M3 FINAL; cần remoteCardPin=true)
+//   smartlib.remoteCardProfile=true|false   SET_INFO (sửa hồ sơ trên chip) qua REST (M3 FINAL; cần remoteCardPin=true)
+//   smartlib.remoteCardPhoto=true|false     SET_PHOTO/GET_PHOTO qua REST (M3 FINAL; cần remoteCardPin=true)
 //   smartlib.debugApiUrl=http://10.0.2.2:8080/   (debug, cleartext chỉ cho host local)
 //   smartlib.releaseApiUrl=https://...           (release, bắt buộc HTTPS)
 fun prop(name: String, def: String): String = (project.findProperty(name) as String?) ?: def
@@ -16,6 +19,9 @@ val remoteCardPin = prop("smartlib.remoteCardPin", "true").toBoolean()
 val remoteCardIssue = prop("smartlib.remoteCardIssue", "true").toBoolean()
 val remoteUsers = prop("smartlib.remoteUsers", "true").toBoolean()
 val remoteCardPinChange = prop("smartlib.remoteCardPinChange", "true").toBoolean()
+val remoteCardUnblock = prop("smartlib.remoteCardUnblock", "true").toBoolean()
+val remoteCardProfile = prop("smartlib.remoteCardProfile", "true").toBoolean()
+val remoteCardPhoto = prop("smartlib.remoteCardPhoto", "true").toBoolean()
 
 plugins {
     alias(libs.plugins.android.application)
@@ -43,6 +49,9 @@ android {
         buildConfigField("boolean", "REMOTE_CARD_ISSUE", remoteCardIssue.toString())
         buildConfigField("boolean", "REMOTE_USERS", remoteUsers.toString())
         buildConfigField("boolean", "REMOTE_CARD_PIN_CHANGE", remoteCardPinChange.toString())
+        buildConfigField("boolean", "REMOTE_CARD_UNBLOCK", remoteCardUnblock.toString())
+        buildConfigField("boolean", "REMOTE_CARD_PROFILE", remoteCardProfile.toString())
+        buildConfigField("boolean", "REMOTE_CARD_PHOTO", remoteCardPhoto.toString())
     }
 
     buildFeatures {
