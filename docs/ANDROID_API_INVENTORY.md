@@ -48,6 +48,7 @@
 | Student | GET | `api/v1/students/{id}` | — | `StudentResponse` | PatronDetailFragment, PatronFormFragment | Basic ADMIN | **CODED** — `get` | **Source** |
 | Student | POST | `api/v1/students` | `CreateStudentRequest{studentCode,fullName,dateOfBirth?,classDepartment?,avatarUrl?}` | `StudentResponse` (201) | PatronFormFragment | Basic ADMIN | **CODED** — `create` | **Source** |
 | Student | PATCH | `api/v1/students/{id}` | `UpdateStudentRequest{fullName?,dateOfBirth?,classDepartment?,avatarUrl?}` (null = giữ nguyên) | `StudentResponse` | PatronFormFragment | Basic ADMIN | **CODED** — `update` | **Source** |
+| User | POST | `api/v1/users` | `{username,password,role:"STUDENT",studentId}` (`StudentAccountBody`, role cố định, one-shot) | `UserResponse{id,username,role,status,studentId,lastLoginAt,createdAt}` (201) | StudentAccountFragment | Basic ADMIN | **CODED + E2E 04/12 (M2C)** — `RemoteUserAccountRepository.createStudentAccount`; 409 `USERNAME_ALREADY_EXISTS`/`STUDENT_ALREADY_LINKED`, 400 `VALIDATION_FAILED`/`PASSWORD_TOO_LONG`, 404 `STUDENT_NOT_FOUND`, 422 role/profile | **Source** (`UserController`, `CreateUserRequest`, `UserService`) |
 | Card session | GET | `api/v1/virtual-readers` | — | `List<VirtualReaderResponse{name,cardPresent,configured}>` | ReaderFragment (chọn đầu đọc) | Basic ADMIN | **CODED (M1)** — `RemoteCardSessionRepository.readers` | **Source + REST_API_CONTRACT_CURRENT §5** |
 | Card session | POST | `api/v1/card-sessions` | `OpenCardSessionRequest{readerName?, cardId?}` (Android gửi `readerName`; chưa dùng `cardId`) | `CardSessionResponse{sessionId,readerName,connectionStatus,idleExpiresAt,status}` (201) | ReaderFragment (Insert) | Basic ADMIN | **CODED (M1)** — `open` | **Source + Contract** |
 | Card session | GET | `api/v1/card-sessions/{sessionId}/status` | — | `ChipStatusResponse{cardUid,appletState,pinTriesLeft,pukTriesLeft,readAt,cardId,studentId}` | ReaderFragment (Đọc lại trạng thái) | Basic ADMIN (chỉ người mở) | **CODED (M1)** — `status` | **Source + Contract** |
@@ -79,7 +80,7 @@
 
 | Endpoint | Quyền | Ghi chú |
 |---|---|---|
-| `POST /api/v1/users` | ADMIN | Tạo tài khoản (A04, Phase 2) |
+| `POST /api/v1/users` | ADMIN | **Đã dùng (M2C)** — chỉ cấp tài khoản STUDENT (A05); Android không tạo ADMIN |
 | `PATCH /api/v1/users/{id}/status` | ADMIN | Khóa/mở tài khoản (A04, Phase 2) |
 | `GET /api/v1/cards` | ADMIN | Lọc `studentId, cardUid, managementStatus, issuanceStatus` |
 | `GET /api/v1/cards/{id}` | ADMIN, STUDENT (chủ thẻ) | Metadata thẻ |
@@ -97,7 +98,7 @@
 | Student | `ReaderRepository.list` | `GET /students` | PatronListFragment, IssueCardFragment b1 | ADMIN | MOCK → PLANNED | No |
 | Student | `ReaderRepository.get` | `GET /students/{id}` · SV: `GET /students/me` | PatronDetailFragment, ProfileFragment | ADMIN / STUDENT | MOCK → PLANNED (SV hiện lấy theo `readerId` client giữ — cần `/me`) | No |
 | Student | `ReaderRepository.save` | `POST /students` · `PATCH /students/{id}` | PatronFormFragment | ADMIN | MOCK → PLANNED | No |
-| User | — | `POST /users`, `PATCH /users/{id}/status`, `GET /users` | **Không có màn hình** | ADMIN | NOT FOUND | No |
+| User | `UserAccountRepository.createStudentAccount` | `POST /users` (STUDENT) · `PATCH /users/{id}/status`, `GET /users` chưa dùng (Backend chưa có `GET /users`) | StudentAccountFragment (A05) | ADMIN | `POST` REAL (E2E M2C) · status: NOT FOUND | Yes (POST) |
 | Card | `CardRepository.list` | `GET /cards` | CardListFragment, CardPicker | ADMIN | MOCK → PLANNED | No |
 | Card | `CardRepository.get` | `GET /cards/{cardId}` | CardDetailFragment, wizards | ADMIN/owner | MOCK → PLANNED | No |
 | Card | `CardRepository.ofReader` | `GET /students/{id}/cards` · SV: PROPOSED `GET /students/me/card(s)` | MyCardFragment, StudentHome | ADMIN / STUDENT | MOCK → PLANNED/PROPOSED | No |

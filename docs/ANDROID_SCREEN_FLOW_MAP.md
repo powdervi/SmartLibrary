@@ -47,8 +47,9 @@
 | puk | `ui/admin/card/PukFragment` | fragment_wizard | ADMIN | `id` | (hoàn tất) | `.../unblock` | MOCK |
 | renew | `ui/admin/card/RenewFragment` | fragment_wizard | ADMIN | `id` | (hoàn tất) | `.../renew` (chưa chốt) | MOCK |
 | patrons | `ui/admin/reader/PatronListFragment` | fragment_list | ADMIN | — | patronDetail, patronForm | `GET /api/v1/students` (keyword, hasAccount, page, size) | **IMPLEMENTED — UNVERIFIED REAL BACKEND** |
-| patronDetail | `ui/admin/reader/PatronDetailFragment` | fragment_scroll | ADMIN | `id` | patronForm (Demo thêm: cardDetail, issueCard, loanDetail) | `GET /api/v1/students/{id}` | **IMPLEMENTED — UNVERIFIED REAL BACKEND** (hồ sơ); Thẻ/Mượn ẩn ở Remote |
+| patronDetail | `ui/admin/reader/PatronDetailFragment` | fragment_scroll | ADMIN | `id` | patronForm, studentAccount (khi chưa có tài khoản), remoteIssueCard (Demo thêm: cardDetail, issueCard, loanDetail) | `GET /api/v1/students/{id}` | **REAL BACKEND INTEGRATED** (hồ sơ, E2E 03–04/12); Thẻ/Mượn ẩn ở Remote |
 | patronForm | `ui/admin/reader/PatronFormFragment` | fragment_scroll | ADMIN | `id`? | back | `POST /api/v1/students`, `PATCH /api/v1/students/{id}` | **IMPLEMENTED — UNVERIFIED REAL BACKEND** |
+| studentAccount | `ui/admin/reader/StudentAccountFragment` | fragment_scroll | ADMIN | `id` (studentId) | back | `GET /api/v1/students/{id}`, `POST /api/v1/users` | **REAL BACKEND INTEGRATED — E2E (M2C 04/12)**; FLAG_SECURE |
 | books | `ui/admin/book/BookListFragment` | fragment_list | ADMIN | — | adminBookDetail, bookForm | `GET /books` | MOCK (Remote sẵn) |
 | adminBookDetail | `ui/admin/book/AdminBookDetailFragment` | fragment_scroll | ADMIN | `id` | bookForm, copies | `GET /books/{id}` | MOCK (Remote sẵn) |
 | bookForm | `ui/admin/book/BookFormFragment` | fragment_scroll | ADMIN | `id`? | back | `POST/PATCH /books` | MOCK (Remote sẵn) |
@@ -249,6 +250,7 @@ CURRENT khác TARGET: mở khóa tách bước verify PUK (Applet không có l�
 | F06 Student Change PIN | SV | — | — | — | — | `.../change-pin` | — | — | — | — | **NOT FOUND** | — |
 | F07 Admin Login → Dashboard | Admin | splash | login → adminHome | tên đăng nhập, mật khẩu | như F01 | `GET /api/v1/auth/me` | có | Dashboard (dữ liệu KPI còn mock + banner mô phỏng) | như F01 | — | IMPLEMENTED — UNVERIFIED REAL BACKEND (login) | `LoginFragment`, `AdminHomeFragment` |
 | F08 Student Management | Admin | adminMore/adminHome | patrons → patronDetail / patronForm | Remote: MSSV (4–12 chữ/số), họ tên, ngày sinh dd/MM/yyyy, lớp/khoa, avatar URL | client validate theo ràng buộc Backend; hiển thị `fieldErrors` | `GET/POST /api/v1/students`, `GET/PATCH /api/v1/students/{id}` | StateView + busy | snackbar "Đã lưu", về danh sách (tải lại) | 400 fieldErrors, 409 MSSV trùng, 404, 403, NETWORK | back | IMPLEMENTED — UNVERIFIED REAL BACKEND | `Patron*Fragment`, `PatronViewModel`, `RemoteStudentRepository` |
+| F08b Cấp tài khoản STUDENT | Admin | patronDetail (hồ sơ chưa có tài khoản) | studentAccount | tên đăng nhập (gợi ý = MSSV thường), mật khẩu ban đầu ×2; vai trò STUDENT cố định | username 3–80 `[A-Za-z0-9._-]`, mật khẩu 8 ký tự–72 byte, khớp | `POST /api/v1/users` (+ `GET /students/{id}` khi chưa rõ kết quả) | nút "Đang gửi…", ô khoá | "Đã cấp tài khoản" + tên/vai trò/trạng thái/mã → Xong | 409 trùng tên / đã liên kết, 400 fieldErrors, mạng/5xx → kiểm lại hồ sơ (không tự gửi lại) | Đóng (X) | REAL BACKEND INTEGRATED (E2E M2C) | `StudentAccountFragment`, `StudentAccountFlow`, `RemoteUserAccountRepository` |
 | F09 Book Management | Admin | adminMore/adminHome | books → adminBookDetail → bookForm / copies | thông tin sách, số bản, kệ, trạng thái bản sao | form | `/books`, `/book-copies` | StateView | toast "Đã lưu" | lỗi validate | back | MOCK (Remote sẵn) | `ui/admin/book/*`, `BookViewModel` |
 | F10 Card Reader → Insert | Admin | tab Đầu đọc | reader | Remote: chọn Virtual Reader · Demo: chọn thẻ ảo | — | `GET /virtual-readers`, `POST /card-sessions`, `GET .../status`, `DELETE` | animation CONNECTING | GET_STATUS + cardId/studentId | BUSY, NOT_PRESENT, READER_NOT_FOUND, UNAVAILABLE, SESSION_NOT_FOUND, MISMATCH, 5xx, mạng | rút thẻ (DELETE) | **IMPLEMENTED — UNVERIFIED REAL BACKEND** (Remote) / MOCK (Demo) | `ReaderFragment`, `ReaderDeviceViewModel` |
 | F11 Issue Card | Admin | adminHome/adminMore/reader/patronDetail/cardDetail | issueCard 6 bước | SV, thẻ trắng, thời hạn, PIN×2, (PUK tự sinh), ảnh | PIN 4–6, khớp; PUK 8 | `/cards/issue` | busyOverlay | biên lai | thẻ đã phát hành, SV đã có thẻ, UNKNOWN | lùi bước | MOCK | `IssueCardFragment`, `CardViewModel` |
@@ -267,7 +269,7 @@ CURRENT khác TARGET: mở khóa tách bước verify PUK (Applet không có l�
 
 - Không thêm/xóa destination. Login (Remote) điều hướng theo role Backend.
 - **Mới:** Backend trả 401 giữa phiên → `SessionManager.expire()` → `MainActivity.onSessionExpired` → `login` (popUpTo nav_graph) + snackbar.
-- **Mới:** banner "CHẾ ĐỘ MÔ PHỎNG" (`activity_main.sim_banner`) trên mọi màn khi đăng nhập Remote, trừ `splash, login, patrons, patronDetail, patronForm, studentProfile, adminProfile, settings`.
+- **Mới:** banner "CHẾ ĐỘ MÔ PHỎNG" (`activity_main.sim_banner`) trên mọi màn khi đăng nhập Remote, trừ `splash, login, patrons, patronDetail, patronForm, studentAccount, studentProfile, adminProfile, settings`.
 - `patronDetail` (Remote): không còn lối vào cardDetail/issueCard/loanDetail từ hồ sơ (thay bằng ghi chú "chưa tích hợp").
 
 ## 7c. Thay đổi điều hướng M1
