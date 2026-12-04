@@ -107,7 +107,7 @@
 | Card session | `CardRepository.verifyPin` | `POST /card-sessions/{id}/verify-pin` | PinSheet, 6 wizard | ADMIN | MOCK · CONFLICT (pinToken vs session) | No |
 | Card session | `CardRepository.readProtected` | `GET /card-sessions/{id}/profile` + `/borrowed` + `/history` + `/balance` | ReaderFragment, CardDetailFragment | ADMIN | MOCK · CONFLICT (1 lời gọi gộp vs 4 endpoint; 3 lệnh Applet chưa có) | No |
 | Card | `CardRepository.issue` | `POST /cards/issue` | IssueCardFragment | ADMIN | MOCK · CONFLICT DTO (thiếu sessionId, cardUid, policy, idempotencyKey, expiresOn) | No |
-| Card session | `CardRepository.changePin` | `POST /card-sessions/{id}/change-pin` | ChangePinFragment (admin) | ADMIN / owner | MOCK → PLANNED | No |
+| Card session | `CardPinChangeRepository.changePin` (Remote: `RemoteCardPinRepository`) · Demo: `CardRepository.changePin` | `POST /card-sessions/{id}/change-pin` `{oldPin,newPin}` → `ChangePinResponse` | RemoteChangePinFragment (ADMIN, từ Đầu đọc) · Demo: ChangePinFragment | ADMIN, chủ phiên | **CODED + MOCK TESTED (M3-PIN-D1)** — Backend `993c3bf`; chưa chạy Backend thật (DEV đang chạy bản cũ). Mã lỗi mới: `CARD_NOT_REGISTERED`, `CARD_NOT_ACTIVE`, `CARD_PIN_CHANGE_UNKNOWN` | Yes (Remote) |
 | Card session | `CardRepository.verifyPuk` | — (spec không tách bước verify PUK) | PukFragment b1 | ADMIN | MOCK · CONFLICT (Applet không có lệnh verify PUK riêng) | No |
 | Card session | `CardRepository.unblock` | `POST /card-sessions/{id}/unblock` | PukFragment | ADMIN | MOCK → PLANNED | No |
 | Card | `CardRepository.renew` | `POST /card-sessions/{id}/renew` (spec §5.3) — **lưu ý:** prompt onboarding liệt kê `POST /cards/{id}/renew` | RenewFragment | ADMIN | MOCK · **CONFLICT nội bộ tài liệu** cần chốt | No |

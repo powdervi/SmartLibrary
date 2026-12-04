@@ -43,7 +43,8 @@
 | cardEdit | `ui/admin/card/CardEditFragment` | fragment_scroll | ADMIN | `id`, `mode`(profile/photo) | back | `PATCH .../profile`, `PUT .../photo` | MOCK / PARTIAL |
 | remoteIssueCard | `ui/admin/card/RemoteIssueCardFragment` | fragment_wizard | ADMIN | `id` (student) | reader (Mở Đầu đọc) | `GET /students/{id}`; `POST /cards/issue`; `POST /cards/operations/{id}/reconcile` (M2 v1.0). 6 bước: Sinh viên → Đầu đọc & thẻ trắng (+ hạn thẻ) → PIN sinh viên → PUK của thủ thư (FLAG_SECURE, xác nhận đã lưu) → Xác nhận → Kết quả (thành công / gửi lại yêu cầu cũ / UNKNOWN + đối soát / chưa xác minh / thất bại). Vào lại khi sinh viên có lần phát hành chưa kết thúc → thẳng tới Kết quả |
 | issueCard | `ui/admin/card/IssueCardFragment` | fragment_wizard | ADMIN | `reader`?, `card`? | (biên lai) | `/cards/issue` | MOCK |
-| changePin | `ui/admin/card/ChangePinFragment` | fragment_wizard | ADMIN | `id` | (hoàn tất) / puk (qua `WizardFragment.blocked`) | `.../change-pin` | MOCK |
+| changePin | `ui/admin/card/ChangePinFragment` | fragment_wizard | ADMIN | `id` | Remote → `remoteChangePin` (replace); Demo: (hoàn tất) / puk | Demo: mock | MOCK (Demo) |
+| remoteChangePin | `ui/admin/card/RemoteChangePinFragment` | fragment_scroll | ADMIN | — (phiên hiện tại của Đầu đọc) | back (về Đầu đọc) | `GET /card-sessions/{id}/status` (kiểm phiên) → `POST /card-sessions/{id}/change-pin` | **IMPLEMENTED — MOCK TESTED (M3-PIN-D1)**; FLAG_SECURE |
 | puk | `ui/admin/card/PukFragment` | fragment_wizard | ADMIN | `id` | (hoàn tất) | `.../unblock` | MOCK |
 | renew | `ui/admin/card/RenewFragment` | fragment_wizard | ADMIN | `id` | (hoàn tất) | `.../renew` (chưa chốt) | MOCK |
 | patrons | `ui/admin/reader/PatronListFragment` | fragment_list | ADMIN | — | patronDetail, patronForm | `GET /api/v1/students` (keyword, hasAccount, page, size) | **IMPLEMENTED — UNVERIFIED REAL BACKEND** |
