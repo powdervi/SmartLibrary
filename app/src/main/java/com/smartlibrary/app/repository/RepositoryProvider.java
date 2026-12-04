@@ -106,6 +106,22 @@ public final class RepositoryProvider {
         return cardIssue;
     }
 
+    private static UserAccountRepository userAccounts;
+
+    /**
+     * Cấp tài khoản STUDENT qua {@code POST /api/v1/users} (cờ {@code smartlib.remoteUsers}, cần Sinh viên Remote).
+     * null → không có chức năng cấp tài khoản (Chế độ Demo không giả lập tài khoản).
+     */
+    @androidx.annotation.Nullable
+    public static synchronized UserAccountRepository userAccounts() {
+        if (!ApiConfig.REMOTE_USERS) return null;
+        if (userAccounts == null) {
+            userAccounts = new com.smartlibrary.app.repository.remote.RemoteUserAccountRepository(ApiClient.service(),
+                    new RemoteCalls(RepositoryProvider::onSessionRejected));
+        }
+        return userAccounts;
+    }
+
     private static ReaderRepository demoReaders;
 
     /**

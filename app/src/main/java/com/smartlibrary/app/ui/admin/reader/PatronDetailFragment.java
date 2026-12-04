@@ -40,7 +40,7 @@ import java.util.List;
 public class PatronDetailFragment extends BaseFragment {
     private FragmentScrollBinding b;
     private ViewHeroBinding hero;
-    private LinearLayout info, cardBox, loans;
+    private LinearLayout info, accountBox, cardBox, loans;
 
     @Nullable
     @Override
@@ -57,6 +57,9 @@ public class PatronDetailFragment extends BaseFragment {
         hero = Hero.add(b.scrollHero, true, "", "", "");
         LinearLayout p = b.scrollContent;
         info = Steps.infoCard(p, 0);
+        accountBox = new LinearLayout(requireContext());
+        accountBox.setOrientation(LinearLayout.VERTICAL);
+        p.addView(accountBox);
         Steps.section(p, "Thẻ thư viện");
         cardBox = new LinearLayout(requireContext());
         cardBox.setOrientation(LinearLayout.VERTICAL);
@@ -104,8 +107,9 @@ public class PatronDetailFragment extends BaseFragment {
             Rows.add(info, "Họ và tên", r.fullName);
             Rows.add(info, "Ngày sinh", Fmt.isoDate(r.dateOfBirth));
             Rows.add(info, "Lớp / Khoa", dash(r.classDepartment));
-            Rows.add(info, "Tài khoản đăng nhập", r.userId == null ? "Chưa liên kết" : "Đã liên kết");
+            Rows.add(info, "Tài khoản đăng nhập", r.userId == null ? "Chưa có tài khoản" : "Đã có tài khoản");
             Rows.add(info, "Cập nhật", Fmt.isoInstant(r.updatedAt));
+            bindAccount(r);
             return;
         }
         hero.heroSub.setText("Sinh viên · " + r.cohort);
@@ -113,6 +117,22 @@ public class PatronDetailFragment extends BaseFragment {
         Rows.add(info, "Khoa", r.faculty);
         Rows.add(info, "Email", r.email);
         Rows.add(info, "Số điện thoại", r.phone);
+    }
+
+    /** Trạng thái tài khoản đăng nhập + nút "Cấp tài khoản" (POST /api/v1/users) khi hồ sơ chưa liên kết. */
+    private void bindAccount(Reader r) {
+        accountBox.removeAllViews();
+        if (RepositoryProvider.userAccounts() == null) return;
+        if (r.userId != null) {
+            Steps.note(accountBox, "Sinh viên đã có tài khoản đăng nhập (STUDENT).", Steps.Tone.GREEN);
+            return;
+        }
+        com.google.android.material.button.MaterialButton btn = (com.google.android.material.button.MaterialButton)
+                getLayoutInflater().inflate(R.layout.btn_outline, accountBox, false);
+        btn.setText("Cấp tài khoản");
+        btn.setIconResource(R.drawable.ic_person_add);
+        btn.setOnClickListener(v -> go(R.id.studentAccount, args("id", r.id)));
+        accountBox.addView(btn);
     }
 
     private static String dash(String s) { return s == null || s.isEmpty() ? "—" : s; }

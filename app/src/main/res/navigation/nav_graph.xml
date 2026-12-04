@@ -112,6 +112,9 @@
     <fragment android:id="@+id/patronForm" android:name="com.smartlibrary.app.ui.admin.reader.PatronFormFragment" android:label="Bạn đọc">
         <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
     </fragment>
+    <fragment android:id="@+id/studentAccount" android:name="com.smartlibrary.app.ui.admin.reader.StudentAccountFragment" android:label="Cấp tài khoản">
+        <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
+    </fragment>
     <fragment android:id="@+id/books" android:name="com.smartlibrary.app.ui.admin.book.BookListFragment" android:label="Kho sách">
         <argument android:name="access" app:argType="string" android:defaultValue="ADMIN" />
     </fragment>

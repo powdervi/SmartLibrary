@@ -61,6 +61,12 @@ public interface ApiService {
     @POST("api/v1/students")
     Call<ApiEnvelope<StudentResponse>> createStudent(@Body CreateStudentRequest body);
 
+    // ===== Users — ĐÃ ĐỐI CHIẾU Backend (UserController, ADMIN) =====
+
+    /** Cấp tài khoản STUDENT: body {@link com.smartlibrary.app.network.dto.StudentAccountBody} (role cố định, one-shot). */
+    @POST("api/v1/users")
+    Call<ApiEnvelope<com.smartlibrary.app.network.dto.UserResponse>> createUser(@Body okhttp3.RequestBody accountBody);
+
     @PATCH("api/v1/students/{id}")
     Call<ApiEnvelope<StudentResponse>> updateStudent(@Path("id") long id, @Body UpdateStudentRequest body);
 

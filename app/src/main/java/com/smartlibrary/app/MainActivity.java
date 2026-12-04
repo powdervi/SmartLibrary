@@ -35,7 +35,7 @@ public class MainActivity extends AppCompatActivity {
             R.id.adminHome, R.id.reader, R.id.borrow, R.id.adminMore));
     /** Màn hình dùng dữ liệu Backend thật (Phase 1) hoặc không có dữ liệu nghiệp vụ — không gắn nhãn mô phỏng. */
     private static final Set<Integer> REAL_DATA = new HashSet<>(Arrays.asList(
-            R.id.splash, R.id.login, R.id.patrons, R.id.patronDetail, R.id.patronForm,
+            R.id.splash, R.id.login, R.id.patrons, R.id.patronDetail, R.id.patronForm, R.id.studentAccount,
             R.id.studentProfile, R.id.adminProfile, R.id.settings));
 
     private ActivityMainBinding b;

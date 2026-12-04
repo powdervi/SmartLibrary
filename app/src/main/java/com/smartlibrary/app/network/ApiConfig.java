@@ -25,6 +25,8 @@ public final class ApiConfig {
     public static final boolean REMOTE_CARD_PIN = REMOTE_CARD_SESSION && BuildConfig.REMOTE_CARD_PIN;
     /** M2 v1.0: POST /cards/issue + reconcile (Backend 6ca55a2). */
     public static final boolean REMOTE_CARD_ISSUE = REMOTE_CARD_SESSION && BuildConfig.REMOTE_CARD_ISSUE;
+    /** Cấp tài khoản STUDENT (POST /api/v1/users, ADMIN). Cần module Sinh viên Remote (hồ sơ thật để liên kết). */
+    public static final boolean REMOTE_USERS = REMOTE_STUDENTS && BuildConfig.REMOTE_USERS;
 
     /** Địa chỉ Backend (debug mặc định http://10.0.2.2:8080/ = máy host của emulator). */
     public static final String BASE_URL = BuildConfig.API_BASE_URL;
