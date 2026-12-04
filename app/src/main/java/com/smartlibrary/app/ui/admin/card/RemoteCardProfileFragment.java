@@ -133,10 +133,20 @@ public class RemoteCardProfileFragment extends BaseFragment {
                 if (m != null) Steps.note(status, m, Steps.Tone.RED);
                 b.scrollPrimary.setText("Ghi hồ sơ lên chip");
                 break;
-            case SUCCEEDED:
+            case SUCCEEDED: {
+                com.smartlibrary.app.model.CardWriteResult r = flow.result();
                 Steps.success(status, "Đã ghi hồ sơ lên chip", "Màn Đầu đọc đang đọc lại hồ sơ từ chip (GET_INFO) để đối chiếu.");
+                if (r != null && Boolean.FALSE.equals(r.verified)) {
+                    Steps.note(status, "Thẻ báo ghi xong nhưng Backend chưa đọc lại được để xác nhận — kiểm tra hồ sơ ở màn Đầu đọc.", Steps.Tone.AMBER);
+                }
+                if (r != null && Boolean.FALSE.equals(r.mysqlSynced)) {
+                    Steps.note(status, "Chip đã đổi nhưng hồ sơ MySQL CHƯA được cập nhật. Sửa sinh viên ở mục Bạn đọc để khớp với chip.", Steps.Tone.AMBER);
+                } else if (r != null && Boolean.TRUE.equals(r.mysqlSynced)) {
+                    Steps.caption(status, "Hồ sơ sinh viên trong MySQL đã được Backend cập nhật theo chip.");
+                }
                 b.scrollPrimary.setText("Về Đầu đọc");
                 break;
+            }
             case UNKNOWN:
                 Steps.note(status, m == null ? "Chưa thể xác định hồ sơ đã ghi hay chưa." : m, Steps.Tone.AMBER);
                 b.scrollPrimary.setText("Về Đầu đọc");

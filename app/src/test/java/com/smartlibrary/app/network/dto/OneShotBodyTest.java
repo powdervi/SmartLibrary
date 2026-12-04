@@ -46,13 +46,13 @@ public class OneShotBodyTest {
         // "Nguyễn" dạng tổ hợp (NFD) → gửi dạng NFC
         String nfd = java.text.Normalizer.normalize("Nguyễn \"A\"", java.text.Normalizer.Form.NFD);
         OneShotBody b = OneShotBody.profile(nfd, "2004-05-06", "CNTT\\K65");
-        assertEquals("{\"fullName\":\"Nguyễn \\\"A\\\"\",\"birthDate\":\"2004-05-06\",\"classDepartment\":\"CNTT\\\\K65\"}", text(b));
+        assertEquals("{\"fullName\":\"Nguyễn \\\"A\\\"\",\"dateOfBirth\":\"2004-05-06\",\"classDepartment\":\"CNTT\\\\K65\"}", text(b));
         assertTrue(b.isOneShot());
     }
 
     @Test
     public void jpeg_rawBytes_imageJpeg_copy() throws Exception {
-        byte[] j = {(byte) 0xFF, (byte) 0xD8, 1, 2, (byte) 0xFF, (byte) 0xD9};
+        byte[] j = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 2, (byte) 0xFF, (byte) 0xD9};
         OneShotBody b = OneShotBody.jpeg(j);
         assertEquals("image/jpeg", b.contentType().toString());
         Buffer buf = new Buffer();

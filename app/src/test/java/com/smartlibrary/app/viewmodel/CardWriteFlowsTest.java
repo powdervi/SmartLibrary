@@ -100,7 +100,7 @@ public class CardWriteFlowsTest {
     static byte[] jpeg(int n) {
         byte[] b = new byte[n];
         Arrays.fill(b, (byte) 0x11);
-        b[0] = (byte) 0xFF; b[1] = (byte) 0xD8; b[n - 2] = (byte) 0xFF; b[n - 1] = (byte) 0xD9;
+        b[0] = (byte) 0xFF; b[1] = (byte) 0xD8; b[2] = (byte) 0xFF; b[n - 2] = (byte) 0xFF; b[n - 1] = (byte) 0xD9;
         return b;
     }
 
@@ -376,9 +376,11 @@ public class CardWriteFlowsTest {
         answerStatus(active());
         Map<String, String> fe = new LinkedHashMap<>();
         fe.put("fullName", "exceeds 48 bytes");
+        fe.put("dateOfBirth", "out of range");
         data.answer(Result.httpFail(422, "CARD_PROFILE_NOT_ENCODABLE", "x", fe));
         assertEquals(State.REJECTED, f.state());
         assertEquals("exceeds 48 bytes", f.fieldErrors().get(ProfileWriteFlow.F_NAME));
+        assertEquals("out of range", f.fieldErrors().get(ProfileWriteFlow.F_DOB));
         assertTrue(f.canSubmit());
     }
 
@@ -412,6 +414,75 @@ public class CardWriteFlowsTest {
         assertFalse(f.submit("Tran B", "2004-05-06", "CNTT"));
         assertEquals(1, data.writes.size());
         assertEquals(1, invalidated.size());
+    }
+
+    @Test
+    public void profile_verifyFailed_isUnknown_noRetry_sessionKept() {
+        ProfileWriteFlow f = profile();
+        f.submit("Tran B", "2004-05-06", "CNTT");
+        answerStatus(active());
+        data.answer(http(502, "CARD_WRITE_VERIFY_FAILED"));
+        assertEquals(State.UNKNOWN, f.state());
+        assertFalse(f.canSubmit());
+        assertEquals(1, data.writes.size());
+        assertTrue(invalidated.isEmpty()); // contract: phiên không bị đóng → đối soát bằng đọc lại
+    }
+
+    @Test
+    public void writeUnknown_genericCode_allOps_noRetry() {
+        PhotoWriteFlow f = photo();
+        f.submit(jpeg(600));
+        answerStatus(active());
+        data.answer(http(502, "CARD_WRITE_UNKNOWN"));
+        assertEquals(State.UNKNOWN, f.state());
+        assertEquals(1, invalidated.size());
+        assertEquals(1, data.writes.size());
+    }
+
+    @Test
+    public void photo_rejectedAtLaterBlock_chipPhotoNone_reported() {
+        PhotoWriteFlow f = photo();
+        f.submit(jpeg(1000));
+        answerStatus(active());
+        data.answer(withDetailStr(502, "CARD_COMMAND_REJECTED", "chipPhoto", "NONE"));
+        assertEquals(State.REJECTED, f.state());
+        assertTrue(f.message().contains("KHÔNG còn ảnh"));
+        assertTrue(f.canSubmit()); // ghi lại chỉ khi người dùng bấm
+        assertEquals(1, data.writes.size());
+    }
+
+    @Test
+    public void photo_transportErrorAfterBlock0_chipPhotoNone_sessionLost() {
+        PhotoWriteFlow f = photo();
+        f.submit(jpeg(1000));
+        answerStatus(active());
+        data.answer(withDetailStr(409, "CARD_NOT_PRESENT", "chipPhoto", "NONE"));
+        assertEquals(State.SESSION_LOST, f.state());
+        assertTrue(f.message().contains("KHÔNG còn ảnh"));
+        assertEquals(1, invalidated.size());
+    }
+
+    @Test
+    public void photoRead_responseInvalid_failedButSessionKept() {
+        connect(SID, active());
+        PhotoReadFlow r = new PhotoReadFlow(life, data, pins);
+        List<Result<?>> inv = new ArrayList<>();
+        r.setListener(new CardWriteFlow.Listener() {
+            @Override public void onChanged() {}
+
+            @Override public void onSessionInvalid(Result<?> x) { inv.add(x); }
+        });
+        r.read();
+        data.reads.get(0).onResult(http(502, "CARD_RESPONSE_INVALID"));
+        assertEquals(PhotoReadFlow.State.FAILED, r.state());
+        assertTrue(inv.isEmpty());
+        assertTrue(r.read()); // đọc là thao tác an toàn, người dùng đọc lại được
+    }
+
+    private static <T> Result<T> withDetailStr(int status, String code, String key, String v) {
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put(key, v);
+        return Result.httpFail(status, code, code, null, -1, d);
     }
 
     @Test

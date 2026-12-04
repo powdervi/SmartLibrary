@@ -95,9 +95,13 @@ public final class PhotoReadFlow {
             } else if ("CARD_PIN_NOT_VERIFIED".equals(code)) {
                 state = State.NEEDS_PIN;
                 message = "Thẻ báo chưa xác thực PIN. Về Đầu đọc, xác thực PIN rồi đọc lại.";
+            } else if ("CARD_RESPONSE_INVALID".equals(code)) {
+                // Contract M3 §5: độ dài/khối ảnh trên chip sai → ảnh hỏng; phiên vẫn dùng được.
+                state = State.FAILED;
+                message = "Ảnh trên chip không đọc được trọn vẹn (độ dài/khối sai). Có thể ghi lại ảnh.";
             } else if (Result.BAD_RESPONSE.equals(code)) {
                 state = State.FAILED;
-                message = "Dữ liệu ảnh nhận được không phải JPEG hợp lệ ≤ 3.072 byte — không hiển thị.";
+                message = "Dữ liệu ảnh nhận được không phải JPEG hợp lệ ≤ 3.072 byte hoặc sai SHA-256 — không hiển thị.";
             } else if (CardSessionLifecycle.invalidatesSession(r)) {
                 state = State.SESSION_LOST;
                 message = r.message;

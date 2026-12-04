@@ -70,7 +70,7 @@ public final class RemoteCalls {
     }
 
     /** Phản hồi nhị phân (vd GET_PHOTO {@code image/jpeg}) hoặc JSON envelope; lỗi vẫn đọc envelope {@code error}. */
-    public interface BytesMapper<R> { R map(@Nullable String contentType, byte[] body); }
+    public interface BytesMapper<R> { R map(@Nullable String contentType, @Nullable String sha256Hex, byte[] body); }
 
     public <R> void enqueueBytes(Call<ResponseBody> call, BytesMapper<R> mapper, RepoCallback<R> cb) {
         call.enqueue(new Callback<ResponseBody>() {
@@ -96,7 +96,7 @@ public final class RemoteCalls {
         if (body == null) return Result.fail(Result.BAD_RESPONSE, "Máy chủ trả dữ liệu không đúng định dạng.");
         try {
             String type = body.contentType() == null ? null : body.contentType().toString();
-            R out = mapper.map(type, body.bytes());
+            R out = mapper.map(type, response.headers().get("X-Photo-Sha256"), body.bytes());
             if (out == null) return Result.fail(Result.BAD_RESPONSE, "Máy chủ trả dữ liệu không đúng định dạng.");
             return Result.ok(out);
         } catch (IOException e) {
@@ -235,10 +235,14 @@ public final class RemoteCalls {
             case "CARD_PUK_INCORRECT": return "PUK không đúng. PIN không đổi.";
             case "CARD_UNBLOCK_UNKNOWN": return "Chưa thể xác định thẻ đã được mở khoá hay chưa (mất phản hồi từ thẻ). Phiên đã đóng. Không thử lại PUK — báo thủ thư phụ trách.";
             case "CARD_PROFILE_UPDATE_UNKNOWN": return "Chưa thể xác định hồ sơ trên chip đã được ghi hay chưa. Phiên đã đóng. Không gửi lại — cắm lại thẻ, xác thực PIN và đọc hồ sơ để đối chiếu.";
+            case "CARD_WRITE_UNKNOWN": return "Đã gửi lệnh ghi nhưng không nhận được phản hồi từ thẻ — chưa thể xác định thẻ đã đổi hay chưa. Phiên đã đóng. Không gửi lại; cắm lại thẻ, xác thực PIN và đọc thẻ để đối chiếu.";
+            case "CARD_WRITE_VERIFY_FAILED": return "Thẻ báo ghi xong nhưng dữ liệu đọc lại không khớp — chưa rõ dữ liệu trên chip. Không gửi lại tự động; cắm lại thẻ, xác thực PIN và đọc thẻ để đối chiếu.";
+            case "UNSUPPORTED_MEDIA_TYPE": return "Máy chủ không nhận định dạng dữ liệu đã gửi (cần image/jpeg).";
+            case "NOT_ACCEPTABLE": return "Máy chủ không trả được định dạng ứng dụng yêu cầu.";
             case "CARD_PHOTO_WRITE_UNKNOWN": return "Chưa thể xác định ảnh trên chip đã ghi xong hay chưa. Phiên đã đóng. Cắm lại thẻ, xác thực PIN và đọc ảnh để kiểm tra.";
             case "CARD_PHOTO_INCOMPLETE": return "Ghi ảnh bị gián đoạn giữa chừng — ảnh trên chip chưa hoàn chỉnh. Cần ghi lại từ đầu.";
             case "CARD_PHOTO_TOO_LARGE": return "Ảnh vượt 3.072 byte cho phép trên chip.";
-            case "CARD_PHOTO_INVALID": return "Ảnh không phải JPEG hợp lệ.";
+            case "CARD_PHOTO_INVALID": return "Ảnh không hợp lệ: phải là JPEG (FF D8 FF … FF D9), tối đa 3.072 byte.";
             case "CARD_PHOTO_NOT_FOUND": return "Chip chưa có ảnh.";
             // M2 v1.0 APPROVED §0.2 / §1.4 — ISSUE_CARD + reconcile
             case "STUDENT_ALREADY_HAS_CARD": return "Sinh viên đã có thẻ hiện hành (đang phát hành, đã phát hành hoặc chưa xác định). Không phát hành thêm.";

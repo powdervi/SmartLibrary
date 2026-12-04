@@ -71,20 +71,22 @@ public final class RemoteCardDataRepository implements CardDataRepository {
     }
 
     static CardWriteResult toResult(CardWriteResponse d) {
-        ProtectedProfile p = d.fullName == null ? null
-                : new ProtectedProfile(d.cardUid, d.studentCode, d.fullName, d.birthDate, d.classDepartment, d.expiryDate, d.updatedAt);
-        String at = d.unblockedAt != null ? d.unblockedAt : d.updatedAt != null ? d.updatedAt : d.writtenAt;
-        return new CardWriteResult(d.cardUid, d.cardId, d.appletState, d.pinTriesLeft == null ? -1 : d.pinTriesLeft,
+        com.smartlibrary.app.network.dto.CardProfileResponse p = d.profile;
+        ProtectedProfile prof = p == null || p.fullName == null ? null
+                : new ProtectedProfile(p.cardUid, p.studentCode, p.fullName, p.birthDate, p.classDepartment, p.expiryDate, p.readAt);
+        String uid = d.cardUid != null ? d.cardUid : p == null ? null : p.cardUid;
+        String at = d.unblockedAt != null ? d.unblockedAt : d.storedAt != null ? d.storedAt : p == null ? null : p.readAt;
+        return new CardWriteResult(uid, d.cardId, d.appletState, d.pinTriesLeft == null ? -1 : d.pinTriesLeft,
                 d.pukTriesLeft == null ? -1 : d.pukTriesLeft, Boolean.TRUE.equals(d.pinVerified),
-                d.photoBytes == null ? -1 : d.photoBytes, p, at);
+                d.sizeBytes == null ? -1 : d.sizeBytes, prof, at, d.verified, d.mysqlSynced, d.operationId);
     }
 
     /**
-     * Nhận {@code image/jpeg} thô, hoặc JSON {@code {"data":{"imageBase64"|"jpegBase64"|"photoBase64"|"base64":…}}}
-     * (định dạng Backend chưa chốt). Chỉ chấp nhận JPEG hợp lệ ≤ 3072 B; sai → BAD_RESPONSE (không hiển thị ảnh hỏng).
+     * Contract M3 §5: 200 = bytes {@code image/jpeg} (không envelope), header {@code X-Photo-Sha256}. Vẫn nhận JSON base64
+     * dự phòng. Chỉ chấp nhận JPEG hợp lệ ≤ 3072 B và (nếu có header) SHA-256 khớp; sai → BAD_RESPONSE (không hiển thị).
      */
     @Nullable
-    static byte[] toPhoto(@Nullable String contentType, byte[] body) {
+    static byte[] toPhoto(@Nullable String contentType, @Nullable String sha256Hex, byte[] body) {
         byte[] jpeg = body;
         if (contentType != null && contentType.toLowerCase(java.util.Locale.ROOT).contains("json")) {
             JsonElement root = JsonParser.parseString(new String(body, StandardCharsets.UTF_8));
@@ -99,6 +101,8 @@ public final class RemoteCardDataRepository implements CardDataRepository {
             ByteString decoded = b64 == null ? null : ByteString.decodeBase64(b64);
             jpeg = decoded == null ? null : decoded.toByteArray();
         }
-        return Jpeg.fitsChip(jpeg) ? jpeg : null;
+        if (!Jpeg.fitsChip(jpeg)) return null;
+        if (sha256Hex != null && !sha256Hex.isEmpty() && !ByteString.of(jpeg).sha256().hex().equalsIgnoreCase(sha256Hex.trim())) return null;
+        return jpeg;
     }
 }

@@ -169,6 +169,7 @@ public interface ApiService {
     @retrofit2.http.PUT("api/v1/card-sessions/{sessionId}/photo")
     Call<ApiEnvelope<com.smartlibrary.app.network.dto.CardWriteResponse>> writeCardPhoto(@Path("sessionId") String sessionId, @Body okhttp3.RequestBody body);
 
+    @retrofit2.http.Headers("Accept: image/jpeg, application/json")
     @GET("api/v1/card-sessions/{sessionId}/photo")
     Call<okhttp3.ResponseBody> readCardPhoto(@Path("sessionId") String sessionId);
 }

@@ -352,6 +352,10 @@ public abstract class CardWriteFlow {
                         + "Kiểm tra đầu đọc rồi cắm lại thẻ.");
                 invalid(r);
                 return;
+            case "CARD_WRITE_VERIFY_FAILED":
+                // Contract M3: thẻ trả 9000 nhưng đọc lại không khớp → journal UNKNOWN. Không gửi lại; đối soát bằng đọc thẻ.
+                lose(State.UNKNOWN, r.message);
+                return;
             default:
                 break;
         }

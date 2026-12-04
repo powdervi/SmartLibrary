@@ -6,6 +6,7 @@ import com.smartlibrary.app.model.CardWriteResult;
 import com.smartlibrary.app.model.Result;
 import com.smartlibrary.app.repository.CardDataRepository;
 import com.smartlibrary.app.repository.RepoCallback;
+import com.smartlibrary.app.repository.remote.RemoteCalls;
 import com.smartlibrary.app.utils.Jpeg;
 
 import java.util.Arrays;
@@ -55,6 +56,23 @@ public final class PhotoWriteFlow extends CardWriteFlow {
 
     @Override
     protected boolean onSpecificError(String code, Result<CardWriteResult> r) {
+        // Contract M3 §4: ghi khối 0 làm mất hiệu lực ảnh cũ; lỗi ở khối sau → chip KHÔNG còn ảnh (chipPhoto=NONE).
+        if ("NONE".equals(RemoteCalls.stringDetail(r.details, "chipPhoto"))) {
+            String m = r.message + " Thẻ hiện KHÔNG còn ảnh (lần ghi dừng giữa chừng) — cần ghi lại ảnh từ đầu.";
+            switch (code) {
+                case "CARD_PIN_NOT_VERIFIED":
+                    finish(State.NEEDS_PIN, m + " Xác thực PIN trước.");
+                    return true;
+                case "CARD_COMMAND_REJECTED":
+                    finish(State.REJECTED, m);
+                    return true;
+                default:
+                    if (code.endsWith("_UNKNOWN") || "CARD_WRITE_VERIFY_FAILED".equals(code)) return false;
+                    lose(State.SESSION_LOST, m + " Cắm lại thẻ.");
+                    invalid(r); // mất kết nối/phiên giữa các khối → Backend đóng phiên
+                    return true;
+            }
+        }
         switch (code) {
             case "CARD_PHOTO_INCOMPLETE":
                 finish(State.REJECTED, r.message + " Bấm Ghi ảnh để ghi lại từ đầu.");

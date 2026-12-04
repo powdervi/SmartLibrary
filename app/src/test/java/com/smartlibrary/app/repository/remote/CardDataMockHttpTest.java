@@ -142,7 +142,7 @@ public class CardDataMockHttpTest {
     static byte[] jpeg(int n) {
         byte[] b = new byte[n];
         for (int i = 0; i < n; i++) b[i] = (byte) (i * 7);
-        b[0] = (byte) 0xFF; b[1] = (byte) 0xD8; b[n - 2] = (byte) 0xFF; b[n - 1] = (byte) 0xD9;
+        b[0] = (byte) 0xFF; b[1] = (byte) 0xD8; b[2] = (byte) 0xFF; b[n - 2] = (byte) 0xFF; b[n - 1] = (byte) 0xD9;
         return b;
     }
 
@@ -153,13 +153,16 @@ public class CardDataMockHttpTest {
         insert(status("PIN_BLOCKED", 0, 5));
         UnblockFlow f = listen(new UnblockFlow(life, data), life);
         server.enqueue(json(200, "{\"data\":" + status("PIN_BLOCKED", 0, 5) + "}"));
-        server.enqueue(json(200, "{\"data\":{\"cardUid\":\"" + UID + "\",\"cardId\":2,\"appletState\":\"ACTIVE\","
-                + "\"pinTriesLeft\":3,\"pukTriesLeft\":5,\"pinVerified\":false,\"unblockedAt\":\"2026-12-04T09:01:00Z\"}}"));
+        server.enqueue(json(200, "{\"data\":{\"unblocked\":true,\"operationId\":41,\"cardUid\":\"" + UID + "\",\"cardId\":2,"
+                + "\"appletState\":\"ACTIVE\",\"pinTriesLeft\":3,\"pukTriesLeft\":5,\"pinVerified\":false,"
+                + "\"unblockedAt\":\"2026-12-05T02:00:00Z\"}}"));
         assertTrue(f.submit("24681357".toCharArray(), "9753".toCharArray(), "9753".toCharArray()));
         pump();
         assertEquals(CardWriteFlow.State.SUCCEEDED, f.state());
         assertEquals(3, f.result().pinTriesLeft);
         assertEquals(5, f.result().pukTriesLeft);
+        assertFalse(f.result().pinVerified);
+        assertEquals(Long.valueOf(41), f.result().operationId);
         assertEquals("GET /api/v1/card-sessions/" + SID + "/status", line(take()));
         RecordedRequest post = take();
         assertEquals("POST /api/v1/card-sessions/" + SID + "/unblock", line(post));
@@ -203,18 +206,25 @@ public class CardDataMockHttpTest {
         insert(status("ACTIVE", 3, 5));
         ProfileWriteFlow f = listen(new ProfileWriteFlow(life, data, sid -> true, null), life);
         server.enqueue(json(200, "{\"data\":" + status("ACTIVE", 3, 5) + "}"));
-        server.enqueue(json(200, "{\"data\":{\"cardUid\":\"" + UID + "\",\"studentCode\":\"M2DEMO02\",\"fullName\":\"Trần Thị B\","
-                + "\"birthDate\":\"2003-01-02\",\"classDepartment\":\"KHMT\",\"expiryDate\":\"2030-12-31\"}}"));
+        server.enqueue(json(200, "{\"data\":{\"updated\":true,\"operationId\":42,\"cardId\":2,\"verified\":true,\"mysqlSynced\":true,"
+                + "\"profile\":{\"cardUid\":\"" + UID + "\",\"studentCode\":\"M2DEMO02\",\"fullName\":\"Trần Thị B\","
+                + "\"birthDate\":\"2003-01-02\",\"classDepartment\":\"KHMT\",\"expiryDate\":\"2030-12-04\","
+                + "\"source\":\"CHIP\",\"readAt\":\"2026-12-05T02:00:00Z\"}}}"));
         assertTrue(f.submit("Trần Thị B", "2003-01-02", "KHMT"));
         pump();
         assertEquals(CardWriteFlow.State.SUCCEEDED, f.state());
         assertNotNull(f.result().profile);
         assertEquals("Trần Thị B", f.result().profile.fullName);
+        assertEquals("2003-01-02", f.result().profile.birthDate);
+        assertEquals("M2DEMO02", f.result().profile.studentCode);
+        assertEquals(UID, f.result().cardUid);
+        assertEquals(Boolean.TRUE, f.result().verified);
+        assertEquals(Boolean.TRUE, f.result().mysqlSynced);
         take();
         RecordedRequest patch = take();
         assertEquals("PATCH /api/v1/card-sessions/" + SID + "/profile", line(patch));
         assertTrue(patch.getHeader("Content-Type").startsWith("application/json"));
-        assertEquals("{\"fullName\":\"Trần Thị B\",\"birthDate\":\"2003-01-02\",\"classDepartment\":\"KHMT\"}", patch.getBody().readUtf8());
+        assertEquals("{\"fullName\":\"Trần Thị B\",\"dateOfBirth\":\"2003-01-02\",\"classDepartment\":\"KHMT\"}", patch.getBody().readUtf8());
     }
 
     @Test
@@ -254,7 +264,9 @@ public class CardDataMockHttpTest {
         PhotoWriteFlow w = listen(new PhotoWriteFlow(life, data, sid -> true), life);
         byte[] j = jpeg(3072);
         server.enqueue(json(200, "{\"data\":" + status("ACTIVE", 3, 5) + "}"));
-        server.enqueue(json(200, "{\"data\":{\"cardUid\":\"" + UID + "\",\"cardId\":2,\"photoBytes\":3072,\"blocks\":13}}"));
+        server.enqueue(json(200, "{\"data\":{\"stored\":true,\"operationId\":43,\"cardUid\":\"" + UID + "\",\"cardId\":2,"
+                + "\"sizeBytes\":3072,\"blocks\":13,\"sha256\":\"" + ByteString.of(j).sha256().hex() + "\",\"verified\":true,"
+                + "\"storedAt\":\"2026-12-05T02:00:00Z\"}}"));
         assertTrue(w.submit(j));
         pump();
         assertEquals(CardWriteFlow.State.SUCCEEDED, w.state());
@@ -266,10 +278,14 @@ public class CardDataMockHttpTest {
         assertArrayEquals(j, put.getBody().readByteArray());
 
         PhotoReadFlow r = new PhotoReadFlow(life, data, sid -> true);
-        server.enqueue(new MockResponse().setResponseCode(200).setHeader("Content-Type", "image/jpeg").setBody(new Buffer().write(j)));
+        server.enqueue(new MockResponse().setResponseCode(200).setHeader("Content-Type", "image/jpeg")
+                .setHeader("X-Photo-Sha256", ByteString.of(j).sha256().hex()).setHeader("X-Photo-Source", "CHIP")
+                .setBody(new Buffer().write(j)));
         assertTrue(r.read());
         pump();
-        assertEquals("GET /api/v1/card-sessions/" + SID + "/photo", line(take()));
+        RecordedRequest get = take();
+        assertEquals("GET /api/v1/card-sessions/" + SID + "/photo", line(get));
+        assertEquals("image/jpeg, application/json", get.getHeader("Accept"));
         assertEquals(PhotoReadFlow.State.LOADED, r.state());
         assertTrue(r.matches(w.written()));
     }
@@ -296,6 +312,13 @@ public class CardDataMockHttpTest {
         remote.readPhoto(SID, out::set);
         waitFor(out);
         assertEquals(Result.BAD_RESPONSE, out.get().code);
+
+        out.set(null);
+        server.enqueue(new MockResponse().setResponseCode(200).setHeader("Content-Type", "image/jpeg")
+                .setHeader("X-Photo-Sha256", "00" + ByteString.of(j).sha256().hex().substring(2)).setBody(new Buffer().write(j)));
+        remote.readPhoto(SID, out::set);
+        waitFor(out);
+        assertEquals(Result.BAD_RESPONSE, out.get().code); // SHA-256 không khớp → không hiển thị
 
         out.set(null);
         server.enqueue(json(404, error("CARD_PHOTO_NOT_FOUND", "no photo")));
@@ -328,6 +351,50 @@ public class CardDataMockHttpTest {
     private static <T> void waitFor(AtomicReference<T> ref) throws InterruptedException {
         for (int i = 0; i < 100 && ref.get() == null; i++) Thread.sleep(50);
         assertNotNull(ref.get());
+    }
+
+    @Test
+    public void contractErrors_415_406_writeUnknownWithDetails() throws Exception {
+        insert(status("ACTIVE", 3, 5));
+        PhotoWriteFlow w = listen(new PhotoWriteFlow(life, data, sid -> true), life);
+        server.enqueue(json(200, "{\"data\":" + status("ACTIVE", 3, 5) + "}"));
+        server.enqueue(json(502, "{\"error\":{\"code\":\"CARD_WRITE_UNKNOWN\",\"message\":\"unknown\",\"requestId\":\"r\","
+                + "\"details\":{\"operation\":\"SET_PHOTO\",\"outcome\":\"UNKNOWN\",\"operationId\":44,"
+                + "\"blocksAcknowledged\":5,\"totalBlocks\":13}}}"));
+        server.enqueue(json(404, error("CARD_SESSION_NOT_FOUND", "gone")));
+        w.submit(jpeg(3000));
+        pump();
+        assertEquals(CardWriteFlow.State.UNKNOWN, w.state());
+        assertTrue(w.message().contains("không nhận được phản hồi"));
+        take(); take();
+        assertEquals("DELETE /api/v1/card-sessions/" + SID, line(take()));
+        assertEquals(4, server.getRequestCount());
+
+        AtomicReference<Result<CardWriteResult>> out = new AtomicReference<>();
+        server.enqueue(json(415, error("UNSUPPORTED_MEDIA_TYPE", "x")));
+        remote.writePhoto(SID, jpeg(100), out::set);
+        waitFor(out);
+        assertEquals("UNSUPPORTED_MEDIA_TYPE", out.get().code);
+        assertEquals(415, out.get().httpStatus);
+        AtomicReference<Result<byte[]>> out2 = new AtomicReference<>();
+        server.enqueue(json(406, error("NOT_ACCEPTABLE", "x")));
+        remote.readPhoto(SID, out2::set);
+        waitFor(out2);
+        assertEquals("NOT_ACCEPTABLE", out2.get().code);
+    }
+
+    @Test
+    public void unblock_destroyedOnLastWrongPuk_cardInvalid() throws Exception {
+        insert(status("PIN_BLOCKED", 0, 1));
+        UnblockFlow f = listen(new UnblockFlow(life, data), life);
+        server.enqueue(json(200, "{\"data\":" + status("PIN_BLOCKED", 0, 1) + "}"));
+        server.enqueue(json(409, "{\"error\":{\"code\":\"CARD_DESTROYED\",\"message\":\"destroyed\",\"requestId\":\"r\","
+                + "\"details\":{\"pukTriesLeft\":0}}}"));
+        f.submit("24681357".toCharArray(), "9753".toCharArray(), "9753".toCharArray());
+        pump();
+        assertEquals(CardWriteFlow.State.CARD_INVALID, f.state());
+        assertFalse(f.canSubmit());
+        assertEquals(3, server.getRequestCount());
     }
 
     /** Remote mode: M3 luôn là REST thật, không phải MockCardRepository. */

@@ -23,7 +23,8 @@ import java.util.Objects;
  */
 public final class ProfileWriteFlow extends CardWriteFlow {
     public static final String F_NAME = "fullName";
-    public static final String F_DOB = "birthDate";
+    /** Tên field của Contract M3 §3 (request + fieldErrors). */
+    public static final String F_DOB = "dateOfBirth";
     public static final String F_CLASS = "classDepartment";
     public static final int NAME_BYTES = IssueCardDraft.FULL_NAME_BYTES;
     public static final int CLASS_BYTES = IssueCardDraft.CLASS_DEPARTMENT_BYTES;

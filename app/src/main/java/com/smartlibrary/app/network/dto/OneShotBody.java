@@ -40,7 +40,7 @@ public final class OneShotBody extends RequestBody {
         return true;
     }
 
-    /** {@code {"puk":"…","newPin":"…"}} — đề xuất DTO cho {@code POST /card-sessions/{id}/unblock}. Không ghi đè mảng gọi vào. */
+    /** {@code {"puk":"…","newPin":"…"}} — Contract M3 §2 {@code POST /card-sessions/{id}/unblock}. Không ghi đè mảng gọi vào. */
     public static OneShotBody unblock(@NonNull char[] puk, @NonNull char[] newPin) {
         if (!isPuk(puk)) throw new IllegalArgumentException("puk");
         if (!isPin(newPin)) throw new IllegalArgumentException("newPin");
@@ -58,16 +58,16 @@ public final class OneShotBody extends RequestBody {
     }
 
     /**
-     * {@code {"fullName":…,"birthDate":"yyyy-MM-dd","classDepartment":…}} (NFC) — đề xuất DTO cho
-     * {@code PATCH /card-sessions/{id}/profile}; tên trường trùng {@code CardProfileResponse} của GET_INFO.
+     * {@code {"fullName":…,"dateOfBirth":"yyyy-MM-dd","classDepartment":…}} (NFC) — Contract M3 §3
+     * {@code PATCH /card-sessions/{id}/profile}. Lưu ý: request dùng {@code dateOfBirth}, phản hồi hồ sơ dùng {@code birthDate}.
      */
     public static OneShotBody profile(@NonNull String fullName, @NonNull String birthDate, @NonNull String classDepartment) {
-        String json = "{\"fullName\":" + quote(nfc(fullName)) + ",\"birthDate\":" + quote(birthDate)
+        String json = "{\"fullName\":" + quote(nfc(fullName)) + ",\"dateOfBirth\":" + quote(birthDate)
                 + ",\"classDepartment\":" + quote(nfc(classDepartment)) + "}";
         return new OneShotBody(JSON, json.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** Ảnh JPEG thô ({@code Content-Type: image/jpeg}) — đề xuất cho {@code PUT /card-sessions/{id}/photo}. */
+    /** Ảnh JPEG thô ({@code Content-Type: image/jpeg}) — Contract M3 §4 {@code PUT /card-sessions/{id}/photo}. */
     public static OneShotBody jpeg(@NonNull byte[] jpeg) { return new OneShotBody(JPEG, jpeg.clone()); }
 
     public static String nfc(String s) { return Normalizer.normalize(s, Normalizer.Form.NFC); }

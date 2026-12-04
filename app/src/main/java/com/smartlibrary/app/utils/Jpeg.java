@@ -10,9 +10,9 @@ public final class Jpeg {
 
     private Jpeg() {}
 
-    /** Có SOI {@code FFD8} ở đầu và EOI {@code FFD9} ở cuối. */
+    /** Bắt đầu {@code FF D8 FF} và kết thúc {@code FF D9} (Contract M3 §4). */
     public static boolean looksLikeJpeg(@Nullable byte[] b) {
-        return b != null && b.length >= 4 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8
+        return b != null && b.length >= 5 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF
                 && (b[b.length - 2] & 0xFF) == 0xFF && (b[b.length - 1] & 0xFF) == 0xD9;
     }
 
