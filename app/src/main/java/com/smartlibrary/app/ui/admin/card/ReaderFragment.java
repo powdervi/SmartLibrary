@@ -560,6 +560,7 @@ public class ReaderFragment extends BaseFragment {
                 arch(p);
                 CardSessionLifecycle l = dev.remoteSession().getValue();
                 boolean refreshing = l != null && l.isRefreshing();
+                changePinButton(p, s.status, refreshing);
                 LinearLayout r = row(p);
                 button(r, "Rút thẻ · đóng phiên", false, 1, v -> dev.eject());
                 MaterialButton again = button(r, refreshing ? "Đang đọc…" : "Đọc lại trạng thái", true, 1, v -> dev.refreshStatus());
@@ -579,6 +580,24 @@ public class ReaderFragment extends BaseFragment {
             }
             default: readerPicker(p, st == State.REMOVED);
         }
+    }
+
+    /**
+     * M3-PIN: "Đổi PIN thẻ" (REST change-pin) chỉ bật khi thẻ ACTIVE, còn lượt PIN, đã có CardID trong MySQL và không có
+     * request khác trên phiên. Lý do bị khoá được ghi ngay dưới nút.
+     */
+    private void changePinButton(LinearLayout p, ChipStatus c, boolean refreshing) {
+        if (com.smartlibrary.app.repository.RepositoryProvider.cardPinChange() == null || c == null) return;
+        CardPinGate g = dev.pinGate().getValue();
+        boolean gateBusy = g != null && g.isBusy();
+        String why = null;
+        if (!ChipStatus.ACTIVE.equals(c.appletState)) why = "Chỉ đổi PIN cho thẻ ACTIVE (hiện " + c.appletState + ").";
+        else if (c.pinTriesLeft <= 0) why = "PIN đã bị khoá — cần PUK.";
+        else if (c.cardId == null) why = "Thẻ chưa có trong hồ sơ thư viện (MySQL).";
+        MaterialButton btn = button(row(p), "Đổi PIN thẻ", false, 1, v -> go(R.id.remoteChangePin));
+        btn.setIconResource(R.drawable.ic_key);
+        btn.setEnabled(why == null && !refreshing && !gateBusy);
+        if (why != null) Steps.caption(p, why);
     }
 
     /** Danh sách Virtual Reader do Backend báo; chỉ đầu đọc {@code configured} mở được phiên. */

@@ -89,6 +89,31 @@ public class ReaderDeviceViewModel extends BaseViewModel {
 
     public boolean reloadProtectedProfile() { return remote && pinGate.loadProfile(); }
 
+    /**
+     * M3-PIN: flow Đổi PIN gắn với phiên hiện tại (chụp sessionId + CardUID + CardID). Remote luôn dùng REST thật;
+     * null ở Chế độ Demo. Backend đóng phiên (404/MISMATCH/UNKNOWN/mất reader/5xx) → bỏ phiên cục bộ như VERIFY_PIN.
+     */
+    @androidx.annotation.Nullable
+    public ChangePinFlow newChangePinFlow(ChangePinFlow.Listener ui) {
+        if (!remote) return null;
+        ChangePinFlow f = new ChangePinFlow(life, RepositoryProvider.cardPinChange());
+        f.setListener(new ChangePinFlow.Listener() {
+            @Override public void onChanged() {
+                ui.onChanged();
+                if (f.state() == ChangePinFlow.State.SUCCEEDED && f.result() != null && f.result().pinVerified
+                        && f.target() != null) {
+                    pinGate.adoptVerified(f.target().sessionId, f.result().pinTriesLeft);
+                }
+            }
+
+            @Override public void onSessionInvalid(Result<?> r) {
+                life.abandon(r);
+                ui.onSessionInvalid(r);
+            }
+        });
+        return f;
+    }
+
     public LiveData<CardSessionLifecycle> remoteSession() { return remoteSession; }
 
     /** Vòng đời phiên (Remote) cho các cổng kiểm tra như {@link IssueSessionGate}; null ở Chế độ Demo. */

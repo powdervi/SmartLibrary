@@ -8,6 +8,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.smartlibrary.app.R;
 import com.smartlibrary.app.demo.LibraryRules;
 import com.smartlibrary.app.model.LibraryTransaction;
 import com.smartlibrary.app.model.Result;
@@ -26,6 +27,11 @@ public class ChangePinFragment extends WizardFragment {
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle s) {
+        if (com.smartlibrary.app.repository.RepositoryProvider.isRemoteCardSession()) {
+            // Remote: đổi PIN là thao tác trên Card Session thật (REST M3-PIN-B1) — KHÔNG dùng MockCardRepository.
+            replace(R.id.remoteChangePin, null);
+            return;
+        }
         vm = new ViewModelProvider(this).get(CardViewModel.class);
         wz = new Wizard(b, "Đổi PIN", new String[]{"PIN hiện tại", "PIN mới", "Xác nhận PIN mới"}, v -> back());
         busyOverlay(vm, "Đang ghi PIN mới lên thẻ…", "Không rút thẻ khỏi đầu đọc");

@@ -90,6 +90,17 @@ public final class RepositoryProvider {
         return cardPin;
     }
 
+    /**
+     * M3-PIN-B1 — CHANGE_PIN trên Card Session (Backend 993c3bf), cờ {@code smartlib.remoteCardPinChange}. Remote LUÔN
+     * là REST thật ({@code RemoteCardPinRepository}); null → Remote không có Đổi PIN (KHÔNG rơi về MockCardRepository).
+     */
+    @androidx.annotation.Nullable
+    public static synchronized CardPinChangeRepository cardPinChange() {
+        if (!ApiConfig.REMOTE_CARD_PIN_CHANGE) return null;
+        CardPinRepository r = cardPin();
+        return r instanceof CardPinChangeRepository ? (CardPinChangeRepository) r : null;
+    }
+
     private static CardIssueRepository cardIssue;
 
     /**

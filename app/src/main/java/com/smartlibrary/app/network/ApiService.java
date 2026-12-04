@@ -114,6 +114,13 @@ public interface ApiService {
     @GET("api/v1/card-sessions/{sessionId}/profile")
     Call<ApiEnvelope<com.smartlibrary.app.network.dto.CardProfileResponse>> cardProfile(@Path("sessionId") String sessionId);
 
+    // CHANGE_PIN — M3-PIN-B1 (Backend 993c3bf): Backend tự VERIFY(cũ) + CHANGE_PIN trong một đơn vị.
+
+    /** 200 chỉ khi CHANGE_PIN trả 9000. Body {@link com.smartlibrary.app.network.dto.ChangePinBody} (one-shot). */
+    @POST("api/v1/card-sessions/{sessionId}/change-pin")
+    Call<ApiEnvelope<com.smartlibrary.app.network.dto.ChangePinResponse>> changeCardPin(
+            @Path("sessionId") String sessionId, @Body okhttp3.RequestBody changePinBody);
+
     // ===== CHƯA ĐỐI CHIẾU — Backend chưa có các endpoint dưới đây (xem docs/ANDROID_API_INVENTORY.md) =====
 
     @GET("api/books")

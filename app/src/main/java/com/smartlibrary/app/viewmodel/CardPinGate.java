@@ -174,6 +174,21 @@ public final class CardPinGate {
         listener.onChanged();
     }
 
+    /**
+     * CHANGE_PIN 200 với {@code pinVerified=true} (M3-PIN-B1): Backend/Applet đã xác thực phiên bằng PIN mới → chuyển
+     * VERIFIED để người dùng có thể đọc GET_INFO mà không nhập PIN lại. Không gửi request nào; chỉ áp dụng cho đúng phiên.
+     */
+    public boolean adoptVerified(@Nullable String sid, int pinTriesLeft) {
+        if (repo == null || sid == null || !sid.equals(sessionId) || isBusy()) return false;
+        generation++;
+        profile = null;
+        if (pinTriesLeft >= 0) triesLeft = pinTriesLeft;
+        message = "PIN vừa được đổi — phiên đã xác thực bằng PIN mới.";
+        phase = Phase.VERIFIED;
+        listener.onChanged();
+        return true;
+    }
+
     /** Đọc GET_INFO (tự gọi sau VERIFY_PIN; gọi lại khi lần đọc trước lỗi mạng). */
     public boolean loadProfile() {
         if (repo == null || sessionId == null || phase != Phase.VERIFIED) return false;

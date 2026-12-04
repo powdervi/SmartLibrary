@@ -188,6 +188,10 @@ public final class RemoteCalls {
             case "CARD_PIN_BLOCKED": return "PIN đã bị khoá. Cần thủ thư mở khoá bằng PUK.";
             case "CARD_DESTROYED": return "Thẻ đã bị huỷ (nhập sai PUK quá số lần). Cần phát hành thẻ mới.";
             case "CARD_PIN_NOT_VERIFIED": return "Phiên PIN trên thẻ không còn. Nhập PIN lại để đọc hồ sơ.";
+            // M3-PIN-B1 — CHANGE_PIN
+            case "CARD_NOT_REGISTERED": return "Thẻ trong đầu đọc chưa có trong hồ sơ thư viện (MySQL). Không đổi PIN được.";
+            case "CARD_NOT_ACTIVE": return "Thẻ không ở trạng thái đã phát hành và đang hoạt động trong hồ sơ thư viện. Không đổi PIN được.";
+            case "CARD_PIN_CHANGE_UNKNOWN": return "Chưa thể xác định PIN đã đổi hay chưa (mất phản hồi từ thẻ). Phiên đã đóng. Không thử lại PIN cũ hoặc mới — báo thủ thư phụ trách.";
             // M2 v1.0 APPROVED §0.2 / §1.4 — ISSUE_CARD + reconcile
             case "STUDENT_ALREADY_HAS_CARD": return "Sinh viên đã có thẻ hiện hành (đang phát hành, đã phát hành hoặc chưa xác định). Không phát hành thêm.";
             case "CARD_NOT_BLANK": return "Thẻ trong đầu đọc không phải thẻ trắng (BLANK). Dùng thẻ trắng khác.";
